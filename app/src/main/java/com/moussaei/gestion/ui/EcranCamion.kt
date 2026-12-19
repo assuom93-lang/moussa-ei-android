@@ -65,8 +65,6 @@ fun EcranCamion(data: AppData, repo: Repository, recherche: String) {
     val groupes = Gestion.parEnseigne(data, liste.filter { !it.recupere })
     val dejaCharges = liste.filter { it.recupere }
     val nbAgences = remember(data.fournisseurs) { Gestion.nbAgences(data, repo.catalogue) }
-    val questions = Recups.aCompleter(data, LocalDate.now())
-    val recentes = Recups.recentes(data, LocalDate.now())
 
     @Composable
     fun carte(m: Materiel) = CarteMateriel(
@@ -114,15 +112,6 @@ fun EcranCamion(data: AppData, repo: Repository, recherche: String) {
         if (dejaCharges.isNotEmpty()) {
             item(key = "charges") { SectionTitre("🚛 Chargés (${dejaCharges.size})") }
             items(dejaCharges, key = { it.id }) { m -> carte(m) }
-        }
-        // Tout en bas : où chaque matériel a été récupéré.
-        if (recherche.isBlank() && (questions.isNotEmpty() || recentes.isNotEmpty())) {
-            item(key = "recup") {
-                SectionTitre("📍 Où j'ai récupéré")
-                Ligne(if (questions.isEmpty()) "Tout est noté." else "Dis où tu as pris chaque matériel : l'appli s'en souviendra pour te conseiller.")
-            }
-            items(questions, key = { "q:" + it.date + it.enseigne }) { g -> CarteOuRecupere(data, repo, g) }
-            items(recentes, key = { "r:" + it.id }) { r -> LigneRecupere(repo, r) }
         }
     }
 

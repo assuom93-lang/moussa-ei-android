@@ -75,6 +75,7 @@ class RecupsTest {
         assertEquals("Point P Bobigny", Recups.habitudes(d, "sable 0/2 x3").single().agence)
         assertEquals(d.recuperations, Csv.import(Csv.export(d))!!.data.recuperations)
         assertEquals(1, Recups.recentes(d, jour).size)
+        assertEquals(listOf("Sable 0/2" to 1), Recups.parMateriel(d).map { it.first to it.second.single().fois })
         assertTrue(Recups.aCompleter(d, jour.plusDays(20)).isEmpty())
         assertEquals(2, Recups.aCompleter(Recups.corriger(d, g.recups[0].id), jour).size)
         val enAttente = d.recuperations.filter { it.aCompleter }.map { it.id }.toSet()

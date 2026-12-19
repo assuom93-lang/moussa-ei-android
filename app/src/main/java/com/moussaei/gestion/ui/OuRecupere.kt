@@ -2,9 +2,13 @@ package com.moussaei.gestion.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,12 +23,44 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moussaei.gestion.core.AppData
+import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Recup
 import com.moussaei.gestion.core.Recups
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.util.Actions
+import java.time.LocalDate
 
-/** « Où j'ai récupéré » : une carte par jour et fournisseur. Les articles décochés restent à répondre. */
+/** Section « Où j'ai récupéré » : ce qui reste à noter, les dernières réponses, puis tout ce que l'appli a retenu. */
+@Composable
+fun EcranOuRecupere(data: AppData, repo: Repository, recherche: String) {
+    val aujourdhui = LocalDate.now()
+    val questions = Recups.aCompleter(data, aujourdhui).filter { g -> Gestion.correspond(recherche, g.enseigne, g.recups.joinToString(" ") { it.nom }) }
+    val recentes = Recups.recentes(data, aujourdhui).filter { Gestion.correspond(recherche, it.nom, it.agence, it.adresse) }
+    val retenus = Recups.parMateriel(data).filter { (nom, lieux) -> Gestion.correspond(recherche, nom, lieux.joinToString(" ") { it.agence + " " + it.adresse }) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Ligne("Dis où tu as pris chaque matériel : l'appli s'en souviendra pour te conseiller.") }
+        if (questions.isEmpty() && recentes.isEmpty() && retenus.isEmpty()) item {
+            Vide(if (recherche.isBlank()) "Rien à noter. Les matériels apparaissent ici dès qu'ils sont chargés ou livrés." else "Aucun résultat")
+        }
+        if (questions.isNotEmpty()) item { SectionTitre("À noter (${questions.sumOf { it.recups.size }})") }
+        items(questions, key = { "q:" + it.date + it.enseigne }) { g -> CarteOuRecupere(data, repo, g) }
+        if (recentes.isNotEmpty()) item { SectionTitre("Derniers notés") }
+        items(recentes, key = { "r:" + it.id }) { r -> LigneRecupere(repo, r) }
+        if (retenus.isNotEmpty()) item { SectionTitre("Où trouver chaque matériel (${retenus.size})") }
+        items(retenus, key = { "m:" + it.first }) { (nom, lieux) ->
+            Carte {
+                TitreCarte(nom)
+                lieux.take(3).forEach { h ->
+                    Text("📍 " + h.agence + " · " + h.fois + " fois", fontWeight = FontWeight.SemiBold)
+                    if (h.adresse.isNotBlank()) LienAdresse(h.adresse)
+                }
+            }
+        }
+    }
+}
+
+/** Une carte par jour et fournisseur. Les articles décochés restent à répondre. */
 @Composable
 fun CarteOuRecupere(data: AppData, repo: Repository, g: Recups.Groupe) {
     val ctx = LocalContext.current
@@ -33,6 +69,8 @@ fun CarteOuRecupere(data: AppData, repo: Repository, g: Recups.Groupe) {
     var choixF by rememberSaveable { mutableStateOf(false) }
     val ids = g.recups.map { it.id }.filter { it !in exclus }.toSet()
     val propositions = remember(data, g) { Recups.propositions(data, repo.catalogue, g) }
+
+    val nbLieux = remember(data.fournisseurs, g.enseigne) { Recups.lieux(data, repo.catalogue, g.enseigne).size }
 
     fun choisir(agence: String, adresse: String) {
         if (ids.isEmpty()) { Actions.toast(ctx, "Coche au moins un matériel"); return }
@@ -56,7 +94,7 @@ fun CarteOuRecupere(data: AppData, repo: Repository, g: Recups.Groupe) {
                 BoutonPetit("📍 " + p.agence, Couleurs.Vert, Modifier.fillMaxWidth()) { choisir(p.agence, p.adresse) }
                 Ligne(listOf(p.raison, p.adresse).filter { it.isNotBlank() }.joinToString(" · "))
             }
-            BoutonContour("🔍 Une autre agence ${g.enseigne}") { autreAgence = true }
+            if (nbLieux > 1) BoutonContour("🔍 Une autre agence ${g.enseigne}") { autreAgence = true }
         }
         BoutonPetit("Ne pas noter", Couleurs.Gris, Modifier.fillMaxWidth()) { repo.update { Recups.ignorer(it, ids) } }
     }

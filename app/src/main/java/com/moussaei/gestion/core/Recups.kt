@@ -128,6 +128,13 @@ object Recups {
             .map { g -> g.maxByOrNull { date(it.date) ?: LocalDate.MIN }!!.let { Habitude(it.agence, it.adresse, g.size, it.date) } }
             .sortedWith(compareByDescending<Habitude> { it.fois }.thenByDescending { date(it.derniere) })
 
+    /** Tout ce qui est noté, par produit du catalogue (trié par nom). */
+    fun parMateriel(d: AppData): List<Pair<String, List<Habitude>>> =
+        d.recuperations.filter { it.agence.isNotBlank() }
+            .groupBy { r -> Produits.trouver(d, r.nom)?.nom ?: Produits.nomBase(r.nom) }
+            .map { (nom, l) -> nom to compter(l) }
+            .sortedWith { a, b -> Gestion.compareNoms(a.first, b.first) }
+
     /** Agences où un matériel a déjà été récupéré, la plus fréquente en premier. */
     fun habitudes(d: AppData, nom: String): List<Habitude> {
         val k = Produits.trouver(d, nom)?.let { Produits.cles(it) } ?: setOf(Produits.cle(nom))

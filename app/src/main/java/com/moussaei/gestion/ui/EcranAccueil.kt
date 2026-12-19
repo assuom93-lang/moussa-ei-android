@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.moussaei.gestion.core.AppData
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Heures
+import com.moussaei.gestion.core.Recups
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.util.Actions
 import java.time.LocalDate
@@ -188,6 +189,12 @@ private fun Tuiles(data: AppData, repo: Repository, onOuvrir: (Ecran, String) ->
             if (ligne.size == 1) Spacer(Modifier.weight(1f))
         }
     }
+    // Tout en bas : où chaque matériel a été pris.
+    val aNoter = Recups.aCompleter(data, LocalDate.now()).sumOf { it.recups.size }
+    Tuile(
+        Ecran.RECUPERATIONS, if (aNoter == 0) "tout est noté" else "$aNoter matériel" + (if (aNoter > 1) "s" else "") + " à noter",
+        if (aNoter == 0) Couleurs.VertClair else Couleurs.Orange, if (aNoter == 0) Couleurs.VertFonce else Color.White, Modifier.fillMaxWidth(), grande = true,
+    ) { onOuvrir(Ecran.RECUPERATIONS, "") }
 }
 
 @Composable
