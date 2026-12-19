@@ -167,6 +167,37 @@ object HistoriqueMaps {
         )
     }
 
+    // ---------- Heures de travail ----------
+
+    /** Plus court, la journée est sûrement incomplète : on ne remplit pas tout seul. */
+    private const val DUREE_MIN_H = 4L
+
+    /** Début et fin de journée d'après le trajet réel : arrivée au premier lieu, départ du dernier. */
+    fun horaires(t: TrajetEnregistre): Pair<String, String>? {
+        if (!t.deMaps || t.heure.isBlank() || t.heureFin <= t.heure) return null
+        // Matin au dépôt pas vu par Google : on garde l'heure de prise de poste habituelle.
+        val debut = if (t.arrets.firstOrNull()?.type == ARRET_DEPOT) t.heure else minOf(t.heure, Heure.DEBUT_PAR_DEFAUT)
+        return debut to t.heureFin
+    }
+
+    /**
+     * Remplit les jours vides (marqués « estimé ») avec les trajets réels. Un jour saisi, validé ou en congé
+     * n'est jamais modifié ; un jour estimé suit un nouvel import. Il faut avoir vu le retour au dépôt.
+     */
+    fun remplirHeures(d: AppData, aujourdhui: LocalDate): AppData {
+        val nouvelles = HashMap<String, Heure>()
+        for (t in d.trajetsEnregistres) {
+            val (debut, fin) = horaires(t) ?: continue
+            if (t.date >= aujourdhui.toString() || t.arrets.lastOrNull()?.type != ARRET_DEPOT) continue
+            val duree = Duration.between(Heures.parseHeure(debut) ?: continue, Heures.parseHeure(fin) ?: continue)
+            if (duree.toHours() < DUREE_MIN_H) continue
+            val h = d.heures[t.date]
+            if (h != null && h.remplie && !h.estime) continue
+            nouvelles[t.date] = (h ?: Heure()).copy(debut = debut, fin = fin, estime = true)
+        }
+        return if (nouvelles.isEmpty()) d else d.copy(heures = d.heures + nouvelles)
+    }
+
     // ---------- Arrêts non reconnus ----------
 
     /** Positions des arrêts importés qui n'ont pas encore d'adresse écrite. */

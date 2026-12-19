@@ -11,6 +11,7 @@ import com.moussaei.gestion.core.Csv
 import com.moussaei.gestion.core.Fournisseur
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Heure
+import com.moussaei.gestion.core.Heures
 import com.moussaei.gestion.core.HistoriqueMaps
 import com.moussaei.gestion.core.Reglages
 import com.moussaei.gestion.core.Trajets
@@ -140,6 +141,35 @@ class HistoriqueMapsTest {
         assertTrue(b.data.trajetsEnregistres.isEmpty())
         // Période plus courte que le fichier.
         assertTrue(lire(fichier(*journee()), LocalDate.of(2026, 12, 1)).let { it.visites.isEmpty() && it.points.isEmpty() && it.deplacements.isEmpty() })
+    }
+
+    @Test
+    fun heuresRempliesSiVides() {
+        val d = HistoriqueMaps.importer(donnees(), lire(fichier(*journee())), depuis).data
+        val demain = lundi.plusDays(1)
+        val h = HistoriqueMaps.remplirHeures(d, demain)
+        assertEquals(Heure("06:25", "15:30", estime = true), h.heures["2026-11-02"])
+        assertEquals(Heures.Etat.ESTIME, Heures.etat(h.heures, lundi, demain))
+        assertTrue(Heures.recapMois(h.heures, 2026, 11).contains("06:25 → 15:30 = 8h05 (estimé)"))
+        assertEquals(h.heures, Csv.import(Csv.export(h))!!.data.heures)
+        assertEquals(h, HistoriqueMaps.remplirHeures(h, demain))
+        // Déjà saisi, validé ou en congé : jamais modifié.
+        for (x in listOf(Heure("06:30", "16:00"), Heure("06:25", "15:30"), Heure("", "", true))) {
+            val s = Gestion.enregistrerHeure(d, lundi, x)
+            assertEquals(s, HistoriqueMaps.remplirHeures(s, demain))
+        }
+        // Une note ou un relevé chrono sur un jour sans fin est gardé.
+        val note = Gestion.enregistrerHeure(d, lundi, Heure("06:30", "", note = "pluie", conduiteMin = 200))
+        assertEquals(Heure("06:25", "15:30", note = "pluie", conduiteMin = 200, estime = true), HistoriqueMaps.remplirHeures(note, demain).heures["2026-11-02"])
+        // Aujourd'hui, ou retour au dépôt non vu : rien d'automatique, mais les horaires sont proposés.
+        assertTrue(HistoriqueMaps.remplirHeures(d, lundi).heures.isEmpty())
+        val t = d.trajetsEnregistres.single()
+        val sansRetour = Trajets.retirerArret(d, t.id, t.arrets.last().id)
+        assertTrue(HistoriqueMaps.remplirHeures(sansRetour, demain).heures.isEmpty())
+        assertEquals("06:25" to "15:30", HistoriqueMaps.horaires(t))
+        // Trajets déjà importés avec la version précédente : remplis à la mise à jour.
+        val ancien = d.copy(reglages = d.reglages.copy(version = 44))
+        assertEquals(1, Gestion.migrer(ancien, emptyList()).heures.size)
     }
 
     @Test

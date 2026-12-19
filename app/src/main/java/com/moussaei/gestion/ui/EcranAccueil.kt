@@ -4,10 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -177,9 +180,10 @@ private fun Tuiles(data: AppData, repo: Repository, onOuvrir: (Ecran, String) ->
         Triple(Ecran.HEURES, Heures.format(Heures.totalMois(data.heures, LocalDate.now().year, LocalDate.now().monthValue).total) + " ce mois", Couleurs.VertClair to Couleurs.VertFonce),
     )
     tuiles.chunked(2).forEach { ligne ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Les deux tuiles d'une ligne prennent la hauteur de la plus grande.
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ligne.forEach { (e, info, couleurs) ->
-                Tuile(e, info, couleurs.first, couleurs.second, Modifier.weight(1f)) { onOuvrir(e, "") }
+                Tuile(e, info, couleurs.first, couleurs.second, Modifier.weight(1f).fillMaxHeight()) { onOuvrir(e, "") }
             }
             if (ligne.size == 1) Spacer(Modifier.weight(1f))
         }

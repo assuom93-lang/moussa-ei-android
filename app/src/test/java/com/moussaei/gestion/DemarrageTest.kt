@@ -138,6 +138,18 @@ class DemarrageTest {
         compose.onAllNodesWithText("✕")[0].performClick(); compose.waitForIdle()
         retour()
 
+        // Heures : un jour estimé d'après Maps se valide d'un bouton.
+        val jour = com.moussaei.gestion.core.Heures.jourOuvre(java.time.LocalDate.now())
+        compose.runOnUiThread {
+            repo.update { x -> x.copy(heures = mapOf(jour.toString() to com.moussaei.gestion.core.Heure("06:44", "16:22", estime = true))) }
+        }
+        ouvrirTuile("Heures")
+        compose.onNodeWithText("📍 Estimé Maps").assertExists()
+        compose.onNodeWithText("✅ C'est bon").performScrollTo().performClick(); compose.waitForIdle()
+        check(repo.donnees.heures[jour.toString()]?.estime == false) { "jour non validé" }
+        compose.onNodeWithText("✅ Rempli").assertExists()
+        retour()
+
         // Matériel : fiche produit
         ouvrirTuile("Matériel")
         compose.onAllNodesWithText("Rubalise")[0].performScrollTo().performClick(); compose.waitForIdle()

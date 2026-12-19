@@ -36,14 +36,18 @@ import com.moussaei.gestion.core.AppData
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Heure
 import com.moussaei.gestion.core.Heures
+import com.moussaei.gestion.core.HistoriqueMaps
 import com.moussaei.gestion.core.Trajets
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.util.Actions
 import java.time.LocalDate
 import java.time.LocalTime
 
+private val FondEstime = Color(0xFFE0E7FF)
+
 private fun styleEtat(e: Heures.Etat): Pair<Color, Color> = when (e) {
     Heures.Etat.OK -> Couleurs.VertClair to Couleurs.VertFonce
+    Heures.Etat.ESTIME -> FondEstime to Couleurs.Indigo
     Heures.Etat.CP -> Couleurs.OrangeClair to Couleurs.OrangeFonce
     Heures.Etat.AUJOURDHUI -> Couleurs.BleuClair to Couleurs.Bleu
     Heures.Etat.MANQUANT -> Couleurs.RougeClair to Couleurs.RougeFonce
@@ -85,6 +89,7 @@ fun EcranHeures(data: AppData, repo: Repository) {
                 onMois = { mode = "mois" },
                 onDernier = { aller(Heures.jourOuvre(Heures.dernierJourARemplir(data.heures, aujourdhui))) },
                 onTrajet = { ficheTrajet = it },
+                onHeure = { h -> repo.update { Gestion.enregistrerHeure(it, date, h) } },
             )
         }
     }
@@ -115,7 +120,7 @@ private fun EnteteNav(titre: String, sousTitre: String, onNav: (Int) -> Unit, on
 private fun VueJour(
     data: AppData, d: LocalDate, aujourdhui: LocalDate,
     onNav: (Int) -> Unit, onJour: (LocalDate) -> Unit, onEditer: () -> Unit, onMois: () -> Unit, onDernier: () -> Unit,
-    onTrajet: (String) -> Unit,
+    onTrajet: (String) -> Unit, onHeure: (Heure) -> Unit,
 ) {
     val h = data.heures[d.toString()]
     val etat = Heures.etat(data.heures, d, aujourdhui)
@@ -128,6 +133,7 @@ private fun VueJour(
             Text("⏰ Journée", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
             when (etat) {
                 Heures.Etat.OK -> Pastille("✅ Rempli", Couleurs.VertClair, Couleurs.VertFonce)
+                Heures.Etat.ESTIME -> Pastille("📍 Estimé Maps", FondEstime, Couleurs.Indigo)
                 Heures.Etat.CP -> Pastille("🏖️ Congé", Couleurs.OrangeClair, Couleurs.OrangeFonce)
                 Heures.Etat.MANQUANT -> Pastille("⚠️ À remplir", Couleurs.RougeClair, Couleurs.RougeFonce)
                 Heures.Etat.AUJOURDHUI -> Pastille("📅 Aujourd'hui", Couleurs.BleuClair, Couleurs.Bleu)
@@ -153,6 +159,14 @@ private fun VueJour(
             Text(if (h?.cp == true) "CP" else Heures.format(Heures.total(h)), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         if (h != null && h.note.isNotBlank()) Ligne("📝 " + h.note)
+        if (h?.estime == true) {
+            Ligne("Horaires relevés par Google Maps : arrivée et départ du dépôt. Vérifie, puis valide ou modifie.")
+            BoutonPlein("✅ C'est bon", Couleurs.Vert) { onHeure(h.copy(estime = false)) }
+        }
+        // Journée vue par Google Maps mais pas sûre (retour au dépôt non vu, ou aujourd'hui) : à toi de décider.
+        if (h == null || !h.remplie) Trajets.reelDuJour(data, d)?.let { HistoriqueMaps.horaires(it) }?.let { (debut, fin) ->
+            BoutonPlein("📍 Utiliser Maps : $debut à $fin", Couleurs.Indigo) { onHeure((h ?: Heure()).copy(debut = debut, fin = fin)) }
+        }
         BoutonPlein("✏️ " + (if (h != null && h.remplie) "Modifier" else "Saisir la fin de journée")) { onEditer() }
     }
 

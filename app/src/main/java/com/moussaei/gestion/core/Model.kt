@@ -120,7 +120,7 @@ data class Reglages(
     val produitsMasques: Set<String> = emptySet(),
 )
 
-const val VERSION_DONNEES = 44
+const val VERSION_DONNEES = 45
 
 /** Une journée de travail. La clé (date aaaa-mm-jj) est portée par la map. */
 data class Heure(
@@ -130,6 +130,8 @@ data class Heure(
     val note: String = "",
     /** Temps de conduite relevé (chronotachygraphe), en minutes ; -1 = pas saisi (on prend l'estimation). */
     val conduiteMin: Int = -1,
+    /** Rempli tout seul d'après Google Maps, pas encore vérifié par l'utilisateur. */
+    val estime: Boolean = false,
 ) {
     val remplie: Boolean get() = cp || fin.isNotBlank()
 

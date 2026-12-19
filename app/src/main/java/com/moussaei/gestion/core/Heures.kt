@@ -82,13 +82,13 @@ object Heures {
         return trouve ?: aujourdhui
     }
 
-    enum class Etat { OK, CP, AUJOURDHUI, MANQUANT, FUTUR, REPOS }
+    enum class Etat { OK, ESTIME, CP, AUJOURDHUI, MANQUANT, FUTUR, REPOS }
 
     fun etat(heures: Map<String, Heure>, d: LocalDate, aujourdhui: LocalDate): Etat {
         val h = heures[d.toString()]
         return when {
             h != null && h.cp -> Etat.CP
-            h != null && h.fin.isNotBlank() -> Etat.OK
+            h != null && h.fin.isNotBlank() -> if (h.estime) Etat.ESTIME else Etat.OK
             !estOuvre(d) -> Etat.REPOS
             d == aujourdhui -> Etat.AUJOURDHUI
             d.isBefore(aujourdhui) -> Etat.MANQUANT
@@ -129,7 +129,7 @@ object Heures {
                 h != null && h.fin.isNotBlank() -> {
                     val x = total(h) ?: 0.0
                     tot += x
-                    lbl + " : " + h.debut + " → " + h.fin + " = " + format(x) + note
+                    lbl + " : " + h.debut + " → " + h.fin + " = " + format(x) + (if (h.estime) " (estimé)" else "") + note
                 }
                 else -> "$lbl : (non rempli)"
             }

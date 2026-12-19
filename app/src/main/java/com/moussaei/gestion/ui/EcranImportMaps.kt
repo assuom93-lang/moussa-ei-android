@@ -75,6 +75,7 @@ fun ImportHistoriqueMaps(data: AppData, repo: Repository, onFermer: () -> Unit) 
                 Text(if (b.ajoutes + b.misAJour > 0) "✅ Import terminé" else "Rien de nouveau", fontWeight = FontWeight.Bold)
                 if (b.ajoutes > 0) Ligne(jours(b.ajoutes, if (b.ajoutes > 1) "ajoutés" else "ajouté"))
                 if (b.misAJour > 0) Ligne(jours(b.misAJour, if (b.misAJour > 1) "complétés" else "complété"))
+                if (r.heuresRemplies > 0) Ligne("⏰ " + jours(r.heuresRemplies, if (r.heuresRemplies > 1) "remplis" else "rempli") + " dans Heures, à vérifier")
                 if (b.dejaLa > 0) Ligne(jours(b.dejaLa, "déjà dans l'appli"))
                 if (b.ignores > 0) Ligne(jours(b.ignores, "sans trajet entre deux lieux de travail reconnus : non " + if (b.ignores > 1) "importés" else "importé"))
                 if (r.adressesIntrouvables.isNotEmpty()) {

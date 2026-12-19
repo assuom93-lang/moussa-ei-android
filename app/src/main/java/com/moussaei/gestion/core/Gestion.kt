@@ -397,6 +397,7 @@ object Gestion {
         }
         if (x.reglages.version < 43) x = retirerAgencesAuto(x, catalogue)
         if (x.reglages.version < 44) x = completerEnseignes(x) // PUM ajouté aux enseignes connues
+        if (x.reglages.version < 45) x = HistoriqueMaps.remplirHeures(x, LocalDate.now()) // trajets Maps déjà importés
         return x.copy(reglages = x.reglages.copy(version = VERSION_DONNEES))
     }
 

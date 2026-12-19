@@ -18,7 +18,7 @@ object ImportMaps {
 
     class Erreur(message: String) : Exception(message)
 
-    data class Resultat(val bilan: HistoriqueMaps.Bilan, val adressesIntrouvables: List<String>)
+    data class Resultat(val bilan: HistoriqueMaps.Bilan, val adressesIntrouvables: List<String>, val heuresRemplies: Int)
 
     suspend fun importer(ctx: Context, repo: Repository, uri: Uri, depuis: LocalDate, etape: (String) -> Unit): Resultat = withContext(Dispatchers.IO) {
         etape("Lecture du fichier…")
@@ -36,7 +36,11 @@ object ImportMaps {
 
         etape("Création des trajets…")
         lateinit var bilan: HistoriqueMaps.Bilan
-        repo.update { d -> HistoriqueMaps.importer(d, brut, depuis).also { bilan = it }.data }
+        var heuresRemplies = 0
+        repo.update { d ->
+            bilan = HistoriqueMaps.importer(d, brut, depuis)
+            HistoriqueMaps.remplirHeures(bilan.data, LocalDate.now()).also { x -> heuresRemplies = x.heures.count { (k, h) -> h.estime && d.heures[k]?.estime != true } }
+        }
 
         // Adresse des arrêts non reconnus : du confort, on s'arrête sans bruit si le réseau manque.
         val inconnus = HistoriqueMaps.positionsSansAdresse(repo.donnees).take(MAX_INCONNUS)
@@ -52,7 +56,7 @@ object ImportMaps {
             }
         } catch (e: IOException) { /* l'arrêt garde sa position GPS */ }
         if (trouvees.isNotEmpty()) repo.update { HistoriqueMaps.nommer(it, trouvees) }
-        Resultat(bilan, introuvables)
+        Resultat(bilan, introuvables, heuresRemplies)
     }
 
     private const val MAX_INCONNUS = 100

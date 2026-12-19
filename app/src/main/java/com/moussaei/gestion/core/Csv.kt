@@ -55,10 +55,10 @@ object Csv {
         d.palettes.forEach { p -> l += row(p.id, p.nom, p.fournisseurId, p.note, p.enseigne) }
         l += ""
         l += "## HEURES"
-        l += "date,debut,fin,cp,note,conduite"
+        l += "date,debut,fin,cp,note,conduite,estime"
         d.heures.keys.sorted().forEach { k ->
             val h = d.heures.getValue(k)
-            l += row(k, h.debut, h.fin, if (h.cp) "1" else "0", h.note, if (h.conduiteMin >= 0) h.conduiteMin.toString() else "")
+            l += row(k, h.debut, h.fin, if (h.cp) "1" else "0", h.note, if (h.conduiteMin >= 0) h.conduiteMin.toString() else "", if (h.estime) "1" else "0")
         }
         l += ""
         l += "## MATERIELS"
@@ -195,7 +195,7 @@ object Csv {
                 "PALETTES" -> if (r.size >= 2 && c(0).isNotEmpty()) palettes += Palette(c(0), c(1), c(2), c(3), c(4))
                 "HEURES" -> if (r.size >= 2 && DATE_KEY.matches(c(0))) heures[c(0)] = Heure(
                     debut = c(1).ifEmpty { Heure.DEBUT_PAR_DEFAUT }, fin = c(2), cp = c(3) == "1", note = c(4),
-                    conduiteMin = c(5).toIntOrNull() ?: -1,
+                    conduiteMin = c(5).toIntOrNull() ?: -1, estime = c(6) == "1",
                 )
                 "MATERIELS" -> if (r.size >= 2 && c(0).isNotEmpty()) materiels += Materiel(
                     id = c(0), nom = c(1), fournisseurId = c(2), notes = c(3), recupere = c(4) == "1",
