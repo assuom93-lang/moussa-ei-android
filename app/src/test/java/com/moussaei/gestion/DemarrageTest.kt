@@ -183,5 +183,18 @@ class DemarrageTest {
         ouvrirTuile("Trajet")
         compose.onAllNodesWithText("🏁 Retour au dépôt")[0].assertExists()
         retour()
+
+        // Plus de 60 trajets : les plus anciens s'affichent avec le bouton.
+        val debut = java.time.LocalDate.of(2026, 1, 1)
+        compose.runOnUiThread {
+            repo.update { x ->
+                x.copy(trajetsEnregistres = (0L until 61L).map { i -> com.moussaei.gestion.core.TrajetEnregistre("_x$i", debut.plusDays(i).toString(), nom = "Trajet n° $i") })
+            }
+        }
+        ouvrirTuile("Mes trajets")
+        check(compose.onAllNodesWithText("🗺️ Trajet n° 0").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("⬇️ Voir les trajets plus anciens (1)").performScrollTo().performClick(); compose.waitForIdle()
+        compose.onNodeWithText("🗺️ Trajet n° 0").assertExists()
+        retour()
     }
 }

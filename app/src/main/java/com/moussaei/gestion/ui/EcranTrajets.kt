@@ -126,8 +126,8 @@ private fun LigneTrajet(t: TrajetEnregistre, avecDate: Boolean, onClick: () -> U
     }
 }
 
-/** Au-delà, la liste deviendrait lente à ouvrir. */
-private const val MAX_AFFICHES = 60
+/** Trajets montrés à l'ouverture, puis à chaque « Voir plus » (tout d'un coup serait lent). */
+private const val PAR_PAGE = 60
 
 /** Historique des itinéraires, en fenêtre depuis l'écran Trajet. */
 @Composable
@@ -149,6 +149,7 @@ private fun ColumnScope.ListeTrajets(data: AppData, repo: Repository, onRefait: 
     var q by rememberSaveable { mutableStateOf("") }
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
     var importMaps by rememberSaveable { mutableStateOf(false) }
+    var montres by rememberSaveable(q) { mutableStateOf(PAR_PAGE) }
     OutlinedTextField(
         value = q, onValueChange = { q = it },
         placeholder = { Text("🔍 Nom, arrêt, date (2026-11)…") },
@@ -163,7 +164,7 @@ private fun ColumnScope.ListeTrajets(data: AppData, repo: Repository, onRefait: 
         )
     }
     var mois = ""
-    liste.take(MAX_AFFICHES).forEach { t ->
+    liste.take(montres).forEach { t ->
         val m = t.date.take(7)
         if (m != mois) {
             mois = m
@@ -172,7 +173,8 @@ private fun ColumnScope.ListeTrajets(data: AppData, repo: Repository, onRefait: 
         }
         LigneTrajet(t, true) { fiche = t.id }
     }
-    if (liste.size > MAX_AFFICHES) Ligne("${liste.size - MAX_AFFICHES} trajets plus anciens : cherche une date (2026-11) ou un nom pour les voir.")
+    val caches = liste.size - montres
+    if (caches > 0) BoutonPlein("⬇️ Voir les trajets plus anciens ($caches)", Couleurs.Bleu) { montres += PAR_PAGE }
     if (importMaps) ImportHistoriqueMaps(data, repo) { importMaps = false }
     fiche?.let { FicheTrajet(data, repo, it, onFermer = { fiche = null }, onRefait = { fiche = null; onRefait() }) }
 }
