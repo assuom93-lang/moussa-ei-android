@@ -147,18 +147,18 @@ class DemarrageTest {
         check(repo.donnees.recuperations.single().adresse == "76 Rue Test, 93700 Drancy") { "récupération : ${repo.donnees.recuperations}" }
         retour()
 
-        // Historique Google Maps : l'écran d'import s'ouvre.
-        ouvrirTuile("Trajet")
-        compose.onAllNodesWithText("📚 Mes trajets", substring = true)[0].performScrollTo().performClick(); compose.waitForIdle()
+        // Section « Mes trajets » de l'accueil : l'écran d'import Google Maps s'ouvre.
+        ouvrirTuile("Mes trajets")
         compose.onNodeWithText("📍 Importer l'historique Google Maps").performScrollTo().performClick(); compose.waitForIdle()
         compose.onNodeWithText("📥 Choisir Timeline.json").assertExists()
-        compose.onAllNodesWithText("✕")[1].performClick(); compose.waitForIdle()
-        compose.onAllNodesWithText("✕")[0].performClick(); compose.waitForIdle()
+        compose.onNodeWithText("✕").performClick(); compose.waitForIdle()
         retour()
 
-        // Section « Mes trajets » de l'accueil.
-        ouvrirTuile("Mes trajets")
-        compose.onNodeWithText("📍 Importer l'historique Google Maps").assertExists()
+        // « Mes trajets » s'ouvre aussi en fenêtre depuis l'écran Trajet (le premier ✕ est celui de l'arrêt).
+        ouvrirTuile("Trajet")
+        compose.onAllNodesWithText("📚 Mes trajets", substring = true)[0].performScrollTo().performClick(); compose.waitForIdle()
+        compose.onAllNodesWithText("✕")[1].performClick(); compose.waitForIdle()
+        check(repo.donnees.trajet.size == 1) { "arrêt supprimé par erreur" }
         retour()
 
         // Heures : un jour estimé d'après Maps se valide d'un bouton.
