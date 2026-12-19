@@ -1,10 +1,8 @@
 package com.moussaei.gestion.util
 
 import android.content.Context
-import android.location.Address
 import android.location.Geocoder
 import android.net.Uri
-import com.moussaei.gestion.core.Coord
 import com.moussaei.gestion.core.HistoriqueMaps
 import com.moussaei.gestion.core.Trajets
 import com.moussaei.gestion.data.Repository
@@ -30,24 +28,15 @@ object ImportMaps {
         if (brut.visites.isEmpty()) throw Erreur("Aucun déplacement dans ce fichier sur cette période.")
 
         val geocoder = Geocoder(ctx, Locale.FRANCE)
-        val introuvables = ArrayList<String>()
-        val aPlacer = HistoriqueMaps.adressesAPlacer(repo.donnees)
-        val positions = HashMap<String, Coord>()
-        aPlacer.forEachIndexed { i, adresse ->
-            ensureActive()
-            etape("Placement de tes adresses ${i + 1}/${aPlacer.size}…")
-            val a = try { chercher(geocoder, adresse) } catch (e: IOException) {
-                throw Erreur("Pas de connexion internet : il en faut une pour placer tes chantiers et fournisseurs.")
-            }
-            if (a != null) positions[adresse] = Coord(a.latitude, a.longitude) else introuvables += adresse
+        val introuvables = try {
+            Positions.placer(ctx, repo, HistoriqueMaps.adressesAPlacer(repo.donnees)) { i, n -> etape("Placement de tes adresses $i/$n…") }
+        } catch (e: IOException) {
+            throw Erreur("Pas de connexion internet : il en faut une pour placer tes chantiers et fournisseurs.")
         }
 
         etape("Création des trajets…")
         lateinit var bilan: HistoriqueMaps.Bilan
-        repo.update { d ->
-            val avec = positions.entries.fold(d) { acc, (adresse, c) -> Trajets.memoriserGeocode(acc, adresse, c) }
-            HistoriqueMaps.importer(avec, brut, depuis).also { bilan = it }.data
-        }
+        repo.update { d -> HistoriqueMaps.importer(d, brut, depuis).also { bilan = it }.data }
 
         // Adresse des arrêts non reconnus : du confort, on s'arrête sans bruit si le réseau manque.
         val inconnus = HistoriqueMaps.positionsSansAdresse(repo.donnees).take(MAX_INCONNUS)
@@ -67,12 +56,4 @@ object ImportMaps {
     }
 
     private const val MAX_INCONNUS = 100
-
-    /** Île-de-France d'abord, puis toute la France. On refuse une réponse « ville seule ». */
-    @Suppress("DEPRECATION")
-    private fun chercher(g: Geocoder, adresse: String): Address? {
-        val ici = g.getFromLocationName(adresse, 1, 48.1, 1.4, 49.3, 3.6)?.firstOrNull()
-        val a = ici ?: g.getFromLocationName(adresse, 1)?.firstOrNull()
-        return a?.takeIf { it.hasLatitude() && it.hasLongitude() && it.thoroughfare != null }
-    }
 }

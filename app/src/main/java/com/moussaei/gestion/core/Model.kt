@@ -91,6 +91,22 @@ data class Produit(
     val alias: List<String> = emptyList(),
 )
 
+/** Agence où un matériel a été récupéré. [agence] vide = question pas encore répondue. */
+data class Recup(
+    val id: String,
+    val materielId: String,
+    /** Nom du matériel, gardé après la livraison. */
+    val nom: String,
+    val enseigne: String = "",
+    /** jj/mm/aaaa */
+    val date: String = "",
+    val agence: String = "",
+    val adresse: String = "",
+    val ignore: Boolean = false,
+) {
+    val aCompleter: Boolean get() = agence.isBlank() && !ignore
+}
+
 data class Reglages(
     /** Nom de l'entreprise affiché dans l'appli (ex. l'employeur). */
     val entreprise: String = "",
@@ -162,6 +178,8 @@ data class AppData(
     val trajetsEnregistres: List<TrajetEnregistre> = emptyList(),
     /** Coordonnées déjà trouvées pour une adresse (évite de redemander au service). */
     val geocodes: Map<String, Coord> = emptyMap(),
+    /** Où chaque matériel a été récupéré (plus récent en premier). */
+    val recuperations: List<Recup> = emptyList(),
 )
 
 enum class StatutEffectif { EN_LIVRAISON, EN_COURS, TERMINE }

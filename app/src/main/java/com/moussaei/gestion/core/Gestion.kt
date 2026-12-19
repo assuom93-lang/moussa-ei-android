@@ -170,6 +170,16 @@ object Gestion {
             else it.copy(recupere = true, dateRecupere = dateFr(aujourdhui))
         })
 
+    /** Marque plusieurs matériels comme chargés (ceux qui le sont déjà ne changent pas). */
+    fun chargerTout(d: AppData, ids: Set<String>, aujourdhui: LocalDate): AppData =
+        d.copy(materiels = d.materiels.map { if (it.id in ids && !it.recupere) it.copy(recupere = true, dateRecupere = dateFr(aujourdhui)) else it })
+
+    /** Matériels regroupés par enseigne, triés par nom ; "" (sans fournisseur) à la fin. L'ordre de [liste] est gardé. */
+    fun parEnseigne(d: AppData, liste: List<Materiel>): List<Pair<String, List<Materiel>>> =
+        liste.groupBy { normaliser(nomFournisseur(d, it.fournisseurId) ?: "") }.values
+            .map { g -> (nomFournisseur(d, g.first().fournisseurId) ?: "") to g }
+            .sortedWith { a, b -> if (a.first.isBlank() != b.first.isBlank()) (if (a.first.isBlank()) 1 else -1) else compareNoms(a.first, b.first) }
+
     /** Cabine / plateau ; re-toucher le même emplacement l'enlève. */
     fun basculerEmplacement(d: AppData, id: String, emplacement: String): AppData =
         d.copy(materiels = d.materiels.map {
@@ -191,6 +201,7 @@ object Gestion {
         d.copy(
             materiels = d.materiels.filterNot { it.id == id },
             chantiers = d.chantiers.map { c -> if (id in c.materiels) c.copy(materiels = c.materiels - id) else c },
+            recuperations = d.recuperations.filterNot { it.materielId == id && it.aCompleter },
         )
 
     /**
@@ -206,7 +217,10 @@ object Gestion {
             chantiersDuMateriel(d, materielId).joinToString(", ") { nomAffiche(it) }.ifEmpty { "Aucun" }
         }
         val archive = Archive(newId(), m.nom, fournisseurNom, chantiersNom, dateFr(aujourdhui))
-        return supprimerMateriel(d.copy(archives = listOf(archive) + d.archives), materielId)
+        // Livré ne veut pas dire « lieu de récupération connu » : la question reste posée.
+        val recup = d.recuperations.firstOrNull { it.materielId == materielId } ?: Recups.nouvelle(d, m, m.dateRecupere.ifBlank { dateFr(aujourdhui) })
+        val x = supprimerMateriel(d.copy(archives = listOf(archive) + d.archives), materielId)
+        return x.copy(recuperations = listOf(recup) + x.recuperations.filterNot { it.id == recup.id })
     }
 
     fun supprimerArchive(d: AppData, id: String): AppData = d.copy(archives = d.archives.filterNot { it.id == id })
@@ -252,6 +266,7 @@ object Gestion {
             produits = if (n.produits.isNotEmpty()) n.produits else actuel.produits,
             trajetsEnregistres = if (n.trajetsEnregistres.isNotEmpty()) n.trajetsEnregistres else actuel.trajetsEnregistres,
             geocodes = actuel.geocodes + n.geocodes,
+            recuperations = if (n.recuperations.isNotEmpty()) n.recuperations else actuel.recuperations,
             // Fichier ancien (sans réglages) : on garde les réglages actuels mais on refait la migration.
             reglages = if (imp.contientReglages) n.reglages else actuel.reglages.copy(version = 0),
         )
@@ -316,7 +331,7 @@ object Gestion {
             if (e.isEmpty() || n.isEmpty() || a.isEmpty()) null else AgenceCatalogue(e, n, a, r.getOrNull(3)?.trim().orEmpty())
         }
 
-    private fun cleAdresse(a: String): String = normaliser(a).replace(Regex("[^a-z0-9]"), "")
+    fun cleAdresse(a: String): String = normaliser(a).replace(Regex("[^a-z0-9]"), "")
 
     /** Code postal + numéro de rue, pour reconnaître une même agence écrite différemment. */
     private fun signature(a: String): String? {
@@ -408,6 +423,8 @@ object Gestion {
     /** Agences du catalogue pour les enseignes que l'utilisateur a déjà, hors celles déjà dans ses fournisseurs. */
     fun lexique(d: AppData, catalogue: List<AgenceCatalogue>, enseigne: String = ""): List<AgenceCatalogue> {
         val siennes = d.fournisseurs.map { normaliser(enseigneDe(it)) }.toSet()
+        // Enseigne conseillée mais absente de ses fournisseurs : toutes ses agences sont nouvelles.
+        if (enseigne.isNotBlank() && normaliser(enseigne) !in siennes) return catalogue.filter { memeEnseigne(it.enseigne, enseigne) }
         val candidats = catalogue.filter { normaliser(it.enseigne) in siennes && (enseigne.isBlank() || memeEnseigne(it.enseigne, enseigne)) }
         if (candidats.isEmpty()) return emptyList()
         // Celles que ajouterAgences garderait = pas encore dans les fournisseurs.
@@ -415,7 +432,17 @@ object Gestion {
         return candidats.filter { idAgence(it) in ids }
     }
 
-    fun ajouterAuxFournisseurs(d: AppData, a: AgenceCatalogue): AppData = ajouterAgences(d, listOf(a)).first
+    /** Nombre d'agences connues (les siennes + le lexique) par enseigne normalisée. */
+    fun nbAgences(d: AppData, catalogue: List<AgenceCatalogue>): Map<String, Int> =
+        (d.fournisseurs.map { normaliser(enseigneDe(it)) } + lexique(d, catalogue).map { normaliser(it.enseigne) }).groupingBy { it }.eachCount()
+
+    fun ajouterAuxFournisseurs(d: AppData, a: AgenceCatalogue): AppData =
+        if (agencesDe(d, a.enseigne).isEmpty()) d.copy(fournisseurs = d.fournisseurs + Fournisseur(idAgence(a), a.nom, a.adresse, a.enseigne))
+        else ajouterAgences(d, listOf(a)).first
+
+    /** Adresse d'où compter les distances : le premier chantier du trajet, sinon le dépôt. */
+    fun referenceDistance(d: AppData): String =
+        trajetAJour(d).firstOrNull { it.type == ARRET_CHANTIER && HistoriqueMaps.adressePrecise(it.adresse) }?.adresse ?: d.reglages.depot
 
     fun modifierReglages(d: AppData, r: Reglages): AppData =
         d.copy(reglages = r.copy(version = d.reglages.version, produitsMasques = d.reglages.produitsMasques))

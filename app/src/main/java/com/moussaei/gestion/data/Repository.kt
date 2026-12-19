@@ -70,7 +70,7 @@ class Repository(context: Context) {
         // migrer() ne fait rien si les données sont déjà à jour ; sinon (import d'un ancien
         // fichier) il complète enseignes et agences.
         // + le catalogue « Matériel » se remplit tout seul avec le camion et l'historique.
-        _data.update { com.moussaei.gestion.core.Produits.synchroniser(Gestion.migrer(transform(it), catalogue)) }
+        _data.update { com.moussaei.gestion.core.Recups.synchroniser(com.moussaei.gestion.core.Produits.synchroniser(Gestion.migrer(transform(it), catalogue))) }
         enregistrer()
     }
 

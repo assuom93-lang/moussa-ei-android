@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,11 +29,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moussaei.gestion.MoussaApp
 import com.moussaei.gestion.core.AppData
 import com.moussaei.gestion.core.EMPLACEMENT_CABINE
 import com.moussaei.gestion.core.EMPLACEMENT_PLATEAU
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Materiel
+import com.moussaei.gestion.core.Recups
 import com.moussaei.gestion.core.STATUT_TERMINE
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.util.Actions
@@ -46,6 +49,7 @@ fun EcranCamion(data: AppData, repo: Repository, recherche: String) {
     var affectation by rememberSaveable { mutableStateOf<String?>(null) }
     var fournisseurDe by rememberSaveable { mutableStateOf<String?>(null) }
     var plusieurs by rememberSaveable { mutableStateOf(false) }
+    var agencesDe by rememberSaveable { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
 
     val liste = Gestion.camionTrie(data).filter { m ->
@@ -57,6 +61,28 @@ fun EcranCamion(data: AppData, repo: Repository, recherche: String) {
     val aCharger = data.materiels.count { !it.recupere }
     val charges = data.materiels.size - aCharger
     val livresAuj = data.archives.count { it.dateLivraison == Gestion.dateFr(LocalDate.now()) }
+
+    val groupes = Gestion.parEnseigne(data, liste.filter { !it.recupere })
+    val dejaCharges = liste.filter { it.recupere }
+    val nbAgences = remember(data.fournisseurs) { Gestion.nbAgences(data, repo.catalogue) }
+    val questions = Recups.aCompleter(data, LocalDate.now())
+    val recentes = Recups.recentes(data, LocalDate.now())
+
+    @Composable
+    fun carte(m: Materiel) = CarteMateriel(
+        data, m,
+        onClick = { ficheId = m.id },
+        onEmplacement = { e -> repo.update { Gestion.basculerEmplacement(it, m.id, e) } },
+        onCharge = { repo.update { Gestion.basculerCharge(it, m.id, LocalDate.now()) } },
+        onChantier = { affectation = m.id },
+        onFournisseur = { fournisseurDe = m.id },
+        onLivre = {
+            confirmation.demander("Marquer comme livré et archiver ?", "Livré") {
+                repo.update { Gestion.livrer(it, m.id, LocalDate.now()) }
+            }
+        },
+        onSupprimer = { confirmation.demander("Supprimer ce matériel ?") { repo.update { Gestion.supprimerMateriel(it, m.id) } } },
+    )
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -73,21 +99,30 @@ fun EcranCamion(data: AppData, repo: Repository, recherche: String) {
             }
         }
         if (liste.isEmpty()) item { Vide(if (recherche.isBlank()) "Aucun matériel dans le camion" else "Aucun résultat") }
-        items(liste, key = { it.id }) { m ->
-            CarteMateriel(
-                data, m,
-                onClick = { ficheId = m.id },
-                onEmplacement = { e -> repo.update { Gestion.basculerEmplacement(it, m.id, e) } },
-                onCharge = { repo.update { Gestion.basculerCharge(it, m.id, LocalDate.now()) } },
-                onChantier = { affectation = m.id },
-                onFournisseur = { fournisseurDe = m.id },
-                onLivre = {
-                    confirmation.demander("Marquer comme livré et archiver ?", "Livré") {
-                        repo.update { Gestion.livrer(it, m.id, LocalDate.now()) }
+        // À charger, rangé par fournisseur.
+        groupes.forEach { (enseigne, materiels) ->
+            item(key = "g:$enseigne") {
+                EnTeteFournisseur(enseigne, materiels.size, nbAgences[Gestion.normaliser(enseigne)] ?: 0, onAgences = { agencesDe = enseigne }) {
+                    val ids = materiels.map { it.id }.toSet()
+                    confirmation.demander("Marquer " + (if (ids.size > 1) "les ${ids.size} articles" else "cet article") + (if (enseigne.isBlank()) "" else " $enseigne") + " comme chargé" + (if (ids.size > 1) "s" else "") + " ?", "Chargé") {
+                        repo.update { Gestion.chargerTout(it, ids, LocalDate.now()) }
                     }
-                },
-                onSupprimer = { confirmation.demander("Supprimer ce matériel ?") { repo.update { Gestion.supprimerMateriel(it, m.id) } } },
-            )
+                }
+            }
+            items(materiels, key = { it.id }) { m -> carte(m) }
+        }
+        if (dejaCharges.isNotEmpty()) {
+            item(key = "charges") { SectionTitre("🚛 Chargés (${dejaCharges.size})") }
+            items(dejaCharges, key = { it.id }) { m -> carte(m) }
+        }
+        // Tout en bas : où chaque matériel a été récupéré.
+        if (recherche.isBlank() && (questions.isNotEmpty() || recentes.isNotEmpty())) {
+            item(key = "recup") {
+                SectionTitre("📍 Où j'ai récupéré")
+                Ligne(if (questions.isEmpty()) "Tout est noté." else "Dis où tu as pris chaque matériel : l'appli s'en souviendra pour te conseiller.")
+            }
+            items(questions, key = { "q:" + it.date + it.enseigne }) { g -> CarteOuRecupere(data, repo, g) }
+            items(recentes, key = { "r:" + it.id }) { r -> LigneRecupere(repo, r) }
         }
     }
 
@@ -107,8 +142,21 @@ fun EcranCamion(data: AppData, repo: Repository, recherche: String) {
             }) { fournisseurDe = null }
         }
     }
+    agencesDe?.let { e -> AgencesDialog(data, repo, e) { agencesDe = null } }
     if (plusieurs) AjoutPlusieurs(data, repo) { plusieurs = false }
     ConfirmationHost(confirmation)
+}
+
+/** Titre d'un fournisseur avec ses articles à prendre : toutes ses agences, ou tout cocher d'un coup. */
+@Composable
+private fun EnTeteFournisseur(enseigne: String, nb: Int, nbAgences: Int, onAgences: () -> Unit, onTout: () -> Unit) {
+    SectionTitre((if (enseigne.isBlank()) "Sans fournisseur" else "🏬 $enseigne") + " : $nb à charger")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (enseigne.isNotBlank()) {
+            BoutonPetit(if (nbAgences > 1) "🏬 Voir les $nbAgences agences" else "📍 Voir l'adresse", Couleurs.Bleu, Modifier.weight(1f)) { onAgences() }
+        }
+        BoutonPetit("✅ Tout chargé", Couleurs.Vert, Modifier.weight(1f)) { onTout() }
+    }
 }
 
 @Composable
@@ -147,6 +195,7 @@ private fun CarteMateriel(
             IconePhoto(com.moussaei.gestion.core.Produits.photoDe(data, m.nom))
         }
         Gestion.nomFournisseur(data, m.fournisseurId)?.let { Ligne("🏭 $it") }
+        if (!m.recupere) Recups.habitudes(data, m.nom).firstOrNull()?.let { Ligne("📍 D'habitude : " + it.agence) }
         if (chantiers.isNotEmpty()) Ligne("🏗️ → " + chantiers.joinToString(", ") { Gestion.nomAffiche(it) })
         Note(m.notes)
         Pastilles {
@@ -275,11 +324,12 @@ fun ChoixFournisseur(data: AppData, onChoix: (String) -> Unit, onFermer: () -> U
  */
 @Composable
 fun ChoixFournisseur(data: AppData, actuel: String, onChoix: (String) -> Unit, onFermer: () -> Unit) {
+    val nbAgences = remember(data.fournisseurs) { Gestion.nbAgences(data, MoussaApp.instance.repo.catalogue) }
     ChoixDialog(
         "Fournisseur",
         Gestion.enseignes(data).map { e ->
-            val n = Gestion.agencesDe(data, e).size
-            Option(Gestion.representant(data, e, actuel), e, if (n > 1) "$n agences" else "")
+            val n = nbAgences[Gestion.normaliser(e)] ?: 0
+            Option(Gestion.representant(data, e, actuel), e, if (n > 1) "toutes les agences ($n)" else "")
         }.filter { it.id.isNotBlank() },
         libelleAucun = "-- Aucun fournisseur --",
         onChoix = onChoix,

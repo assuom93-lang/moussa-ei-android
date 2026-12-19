@@ -146,6 +146,9 @@ fun EcranBon(data: AppData, repo: Repository) {
         if (f != null) Bons.Conseil(Bons.Raison.HABITUDE, f, Gestion.fournisseur(data, f)?.let { Gestion.enseigneDe(it) } ?: "") else c
     }
 
+    /** Enseigne où aller pour l'article [i] ("" = pas de conseil). */
+    fun enseigneDe(i: Int): String = Gestion.nomFournisseur(data, conseils[i].fournisseurId) ?: conseils[i].enseigne
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -179,26 +182,35 @@ fun EcranBon(data: AppData, repo: Repository) {
                 groupes.forEach { (dest, idx) -> Ligne("🏬 $dest : ${idx.size} article" + (if (idx.size > 1) "s" else ""), Color.Unspecified) }
             }
 
-            lignes.forEachIndexed { i, l ->
-                val c = conseils[i]
-                val (fond, couleur) = when (c.raison) {
-                    Bons.Raison.HABITUDE -> Couleurs.VertClair to Couleurs.VertFonce
-                    Bons.Raison.MOT_CLE -> Couleurs.BleuClair to Couleurs.Bleu
-                    Bons.Raison.AUCUN -> Couleurs.GrisClair to Couleurs.Gris
-                }
-                Carte(attenuee = i in exclus) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = i !in exclus, onCheckedChange = { on -> exclus = if (on) exclus - i else exclus + i })
-                        Column(Modifier.weight(1f)) {
-                            Text(l, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                (if (choisis.containsKey(i)) Gestion.nomFournisseur(data, choisis.getValue(i)) + " (choisi)" else Bons.libelle(data, c)),
-                                fontSize = 12.sp, color = couleur,
-                                modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(10.dp)).background(fond).padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
+            // Articles rangés par fournisseur conseillé ; « Sans conseil » à la fin.
+            val rangs = lignes.indices.groupBy { Bons.destination(data, conseils[it]) }.toList()
+                .sortedBy { (_, idx) -> enseigneDe(idx.first()).isBlank() }
+            rangs.forEach { (dest, idx) ->
+                val enseigne = enseigneDe(idx.first())
+                SectionTitre((if (enseigne.isBlank()) "" else "🏬 ") + dest)
+                if (enseigne.isNotBlank()) BoutonPetit("🏬 Voir les agences $enseigne", Couleurs.Bleu, Modifier.fillMaxWidth()) { agencesDe = enseigne }
+                idx.forEach { i ->
+                    val l = lignes[i]
+                    val c = conseils[i]
+                    val (fond, couleur) = when (c.raison) {
+                        Bons.Raison.HABITUDE -> Couleurs.VertClair to Couleurs.VertFonce
+                        Bons.Raison.MOT_CLE -> Couleurs.BleuClair to Couleurs.Bleu
+                        Bons.Raison.AUCUN -> Couleurs.GrisClair to Couleurs.Gris
+                    }
+                    Carte(attenuee = i in exclus) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = i !in exclus, onCheckedChange = { on -> exclus = if (on) exclus - i else exclus + i })
+                            Column(Modifier.weight(1f)) {
+                                Text(l, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    (if (choisis.containsKey(i)) Gestion.nomFournisseur(data, choisis.getValue(i)) + " (choisi)" else Bons.libelle(data, c)),
+                                    fontSize = 12.sp, color = couleur,
+                                    modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(10.dp)).background(fond).padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                            IconePhoto(Produits.photoDe(data, l))
+                            BoutonPetit("Changer", Couleurs.Gris) { changer = i }
                         }
-                        IconePhoto(Produits.photoDe(data, l))
-                        BoutonPetit("Changer", Couleurs.Gris) { changer = i }
                     }
                 }
             }
@@ -222,13 +234,9 @@ fun EcranBon(data: AppData, repo: Repository) {
                 Actions.toast(ctx, "✅ ${inclus.size} article" + (if (inclus.size > 1) "s" else "") + " dans le camion")
             }
             // Trajet : c'est seulement ici qu'on choisit l'agence (adresse).
-            // Enseigne avec une seule agence → ajout direct ; plusieurs agences → choix de l'agence.
-            val enseignesBon = inclus.mapNotNull { i ->
-                val c = conseils[i]
-                (Gestion.nomFournisseur(data, c.fournisseurId) ?: c.enseigne).takeIf { it.isNotBlank() }
-            }.distinctBy { Gestion.normaliser(it) }
+            // Enseigne avec une seule agence → ajout direct ; sinon, « Voir les agences » plus haut.
+            val enseignesBon = inclus.map { enseigneDe(it) }.filter { it.isNotBlank() }.distinctBy { Gestion.normaliser(it) }
             val fournisseurs = enseignesBon.mapNotNull { e -> Gestion.agencesDe(data, e).singleOrNull()?.id }
-            val enseignesSeules = enseignesBon.filter { e -> Gestion.agencesDe(data, e).size != 1 }
             if (fournisseurs.isNotEmpty()) {
                 BoutonPlein("🗺️ Ajouter ${fournisseurs.size} fournisseur" + (if (fournisseurs.size > 1) "s" else "") + " au trajet", Couleurs.Bleu) {
                     var n = 0
@@ -239,9 +247,6 @@ fun EcranBon(data: AppData, repo: Repository) {
                     }
                     Actions.toast(ctx, if (n == 0) "Déjà dans le trajet" else "✅ $n ajouté" + (if (n > 1) "s" else "") + " au trajet")
                 }
-            }
-            enseignesSeules.forEach { e ->
-                BoutonContour("🏬 Choisir une agence $e (📍 / ➕ Trajet)") { agencesDe = e }
             }
         }
     }

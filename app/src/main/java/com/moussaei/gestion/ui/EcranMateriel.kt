@@ -48,6 +48,7 @@ import com.moussaei.gestion.core.AppData
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Produit
 import com.moussaei.gestion.core.Produits
+import com.moussaei.gestion.core.Recups
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.util.Actions
 import com.moussaei.gestion.util.Photos
@@ -280,6 +281,12 @@ private fun FicheProduit(data: AppData, repo: Repository, p: Produit, onCamion: 
         SectionTitre("Livraisons (${hist.size})")
         if (hist.isEmpty()) Ligne("Pas encore livré.")
         hist.take(30).forEach { a -> Ligne("✅ " + a.dateLivraison + " · " + a.chantiersNom.trim().ifEmpty { "Aucun" } + " · " + a.nom, Color.Unspecified) }
+
+        val lieux = Recups.habitudes(data, p.nom)
+        if (lieux.isNotEmpty()) {
+            SectionTitre("📍 Où je l'ai récupéré")
+            lieux.take(5).forEach { h -> Ligne(h.agence + " · " + h.fois + " fois, dernière le " + h.derniere, Color.Unspecified) }
+        }
 
         BoutonContour("🔗 Fusionner avec un autre produit…") { fusion = true }
         BoutonPlein("🗑️ Retirer du catalogue", Couleurs.Rouge) {

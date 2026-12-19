@@ -104,6 +104,10 @@ object Csv {
         l += "## GEOCODES"
         l += "adresse,lat,lon"
         d.geocodes.keys.sorted().forEach { k -> val c = d.geocodes.getValue(k); l += row(k, c.lat.toString(), c.lon.toString()) }
+        l += ""
+        l += "## RECUPERATIONS"
+        l += "id,materiel,nom,enseigne,date,agence,adresse,ignore"
+        d.recuperations.forEach { r -> l += row(r.id, r.materielId, r.nom, r.enseigne, r.date, r.agence, r.adresse, if (r.ignore) "1" else "0") }
         return l.joinToString("\n") + "\n"
     }
 
@@ -159,6 +163,7 @@ object Csv {
         val trajetsEnr = ArrayList<TrajetEnregistre>()
         val arretsEnr = LinkedHashMap<String, MutableList<ArretTrajet>>()
         val geocodes = HashMap<String, Coord>()
+        val recuperations = ArrayList<Recup>()
 
         var section = ""
         var headerDone = false
@@ -217,6 +222,8 @@ object Csv {
                 )
                 "TRAJETS_ARRETS" -> if (r.size >= 6 && c(0).isNotEmpty()) arretsEnr.getOrPut(c(0)) { ArrayList() } +=
                     ArretTrajet(id = c(1), type = c(2), ref = c(3), nom = c(4), adresse = c(5), debut = c(6), fin = c(7))
+                "RECUPERATIONS" -> if (r.size >= 5 && c(0).isNotEmpty()) recuperations +=
+                    Recup(id = c(0), materielId = c(1), nom = c(2), enseigne = c(3), date = c(4), agence = c(5), adresse = c(6), ignore = c(7) == "1")
                 "GEOCODES" -> if (r.size >= 3 && c(0).isNotEmpty()) {
                     val la = c(1).toDoubleOrNull(); val lo = c(2).toDoubleOrNull()
                     if (la != null && lo != null) geocodes[c(0)] = Coord(la, lo)
@@ -236,6 +243,7 @@ object Csv {
                 produits,
                 trajetsEnr.map { t -> t.copy(arrets = arretsEnr[t.id] ?: emptyList()) },
                 geocodes,
+                recuperations,
             ),
             contientMateriels,
             contientReglages = reg.isNotEmpty(),

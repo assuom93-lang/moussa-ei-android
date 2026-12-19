@@ -24,25 +24,30 @@ import com.moussaei.gestion.util.Actions
 
 /** Une agence du lexique : 📍 Maps, ➕ Trajet, ➕ Mes fournisseurs. */
 @Composable
-fun CarteAgenceLexique(data: AppData, repo: Repository, a: Gestion.AgenceCatalogue) {
+fun CarteAgenceLexique(data: AppData, repo: Repository, a: Gestion.AgenceCatalogue, distance: String = "", onChoisir: ((String, String) -> Unit)? = null) {
     val ctx = LocalContext.current
     Carte {
         TitreCarte(a.nom)
+        if (distance.isNotBlank()) Ligne(distance)
         LienAdresse(a.adresse)
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BoutonPetit("📍 Maps", Couleurs.Bleu, Modifier.weight(1f)) { Actions.ouvrirAdresse(ctx, a.adresse) }
-            BoutonTrajet(data, repo, ARRET_LIBRE, Gestion.idAgence(a), a.nom, a.adresse, Modifier.weight(1f))
-        }
-        // Fiche officielle (adresse et horaires à jour) ; pour PUM sans code connu : la recherche d'agences.
-        val lien = a.lien.ifBlank { if (Gestion.memeEnseigne(a.enseigne, "PUM")) "https://www.mypum.fr/agence/" else "" }
-        if (lien.isNotBlank()) {
-            BoutonContour("🌐 Voir sur " + android.net.Uri.parse(lien).host.orEmpty().removePrefix("www."), Modifier.fillMaxWidth()) {
-                Actions.ouvrirUrl(ctx, lien)
+        if (onChoisir != null) {
+            BoutonPetit("✅ C'est ici", Couleurs.Vert, Modifier.fillMaxWidth()) { onChoisir(a.nom, a.adresse) }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BoutonPetit("📍 Maps", Couleurs.Bleu, Modifier.weight(1f)) { Actions.ouvrirAdresse(ctx, a.adresse) }
+                BoutonTrajet(data, repo, ARRET_LIBRE, Gestion.idAgence(a), a.nom, a.adresse, Modifier.weight(1f))
             }
-        }
-        BoutonContour("➕ Ajouter à mes fournisseurs", Modifier.fillMaxWidth()) {
-            repo.update { Gestion.ajouterAuxFournisseurs(it, a) }
-            Actions.toast(ctx, "✅ ${a.nom} ajouté à tes fournisseurs")
+            // Fiche officielle (adresse et horaires à jour) ; pour PUM sans code connu : la recherche d'agences.
+            val lien = a.lien.ifBlank { if (Gestion.memeEnseigne(a.enseigne, "PUM")) "https://www.mypum.fr/agence/" else "" }
+            if (lien.isNotBlank()) {
+                BoutonContour("🌐 Voir sur " + android.net.Uri.parse(lien).host.orEmpty().removePrefix("www."), Modifier.fillMaxWidth()) {
+                    Actions.ouvrirUrl(ctx, lien)
+                }
+            }
+            BoutonContour("➕ Ajouter à mes fournisseurs", Modifier.fillMaxWidth()) {
+                repo.update { Gestion.ajouterAuxFournisseurs(it, a) }
+                Actions.toast(ctx, "✅ ${a.nom} ajouté à tes fournisseurs")
+            }
         }
     }
 }

@@ -1,10 +1,12 @@
 package com.moussaei.gestion
 
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,6 +115,27 @@ class DemarrageTest {
         compose.waitForIdle()
         compose.onAllNodesWithText("Où aller")[0].assertExists()
         compose.onAllNodesWithText("Chaise")[0].assertExists()
+        retour()
+
+        // Chargement rangé par fournisseur : tout chargé → « Où j'ai récupéré » tout en bas.
+        ouvrirTuile("Chargement camion")
+        compose.onAllNodesWithText("🏬 Dépôt : 1 à charger")[0].assertExists()
+        compose.onAllNodesWithText("✅ Tout chargé")[0].performClick(); compose.waitForIdle()
+        compose.onAllNodesWithText("Chargé")[0].performClick(); compose.waitForIdle()
+        check(repo.donnees.materiels.single().recupere) { "tout chargé sans effet" }
+        val liste = compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+        liste.performScrollToNode(hasText("📍 Dépôt"))
+        compose.onNodeWithText("📍 Dépôt").performClick(); compose.waitForIdle()
+        check(repo.donnees.recuperations.single().adresse == "76 Rue Test, 93700 Drancy") { "récupération : ${repo.donnees.recuperations}" }
+        retour()
+
+        // Historique Google Maps : l'écran d'import s'ouvre.
+        ouvrirTuile("Trajet")
+        compose.onAllNodesWithText("📚 Mes trajets", substring = true)[0].performScrollTo().performClick(); compose.waitForIdle()
+        compose.onNodeWithText("📍 Importer l'historique Google Maps").performScrollTo().performClick(); compose.waitForIdle()
+        compose.onNodeWithText("📥 Choisir Timeline.json").assertExists()
+        compose.onAllNodesWithText("✕")[1].performClick(); compose.waitForIdle()
+        compose.onAllNodesWithText("✕")[0].performClick(); compose.waitForIdle()
         retour()
 
         // Matériel : fiche produit
