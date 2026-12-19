@@ -158,6 +158,8 @@ data class ArretTrajet(
     /** Arrivée et départ réels HH:mm (historique Google Maps) ; vides pour un trajet préparé. */
     val debut: String = "",
     val fin: String = "",
+    /** Garde sa place quand on range les arrêts (trajet en cours seulement). */
+    val bloque: Boolean = false,
 )
 
 data class AppData(

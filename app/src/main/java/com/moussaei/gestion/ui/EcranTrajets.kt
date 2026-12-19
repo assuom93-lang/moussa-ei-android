@@ -262,7 +262,7 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
             }
             if (!t.deMaps && t.arrets.isNotEmpty()) {
                 val reel = remember(data, id) { TempsReels.estimer(data, t.arrets, t.depart, t.arrivee, t.troncons) }
-                if (reel.reelles > 0) Ligne("📍 Avec tes temps réels (${reel.reelles} route" + (if (reel.reelles > 1) "s" else "") + " sur ${reel.routes.size}) : ~" + Heures.formatMinutes(reel.minutes), MaterialTheme.colorScheme.onSurface)
+                if (reel.reelles > 0) Ligne("📍 Avec tes temps réels (${reel.reelles} route" + (if (reel.reelles > 1) "s" else "") + " sur ${reel.troncons.size}) : ~" + Heures.formatMinutes(reel.minutes), MaterialTheme.colorScheme.onSurface)
             }
             if (erreur.isNotBlank()) Ligne("❌ $erreur", Couleurs.RougeFonce)
             if (aCle && !enCours && !t.deMaps) BoutonPetit(if (t.calcule) "↻ Recalculer" else "🚛 Calculer le temps de route", Couleurs.Indigo) { calculer() }

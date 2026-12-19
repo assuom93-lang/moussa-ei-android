@@ -178,20 +178,24 @@ class HistoriqueMapsTest {
     fun tempsDeRouteReels() {
         // Trois jours : dépôt → Chantier A en 40 min ; il faut au moins 2 fois.
         val un = HistoriqueMaps.importer(donnees(), lire(fichier(*journee())), depuis).data
-        assertTrue(TempsReels.routes(un).isEmpty())
+        assertEquals(0, TempsReels.duTrajetEnCours(Gestion.ajouterChantierAuTrajet(un, un.chantiers[0]).first).reelles)
         val trois = HistoriqueMaps.importer(un, lire(fichier(*journee("2026-11-03"), *journee("2026-11-04"))), depuis).data
         var d = Gestion.ajouterChantierAuTrajet(trois, trois.chantiers[0]).first
         d = Gestion.ajouterAuTrajet(d, ARRET_LIBRE, "", "", "99 rue Jamais, 75000 Paris").first
         val e = TempsReels.duTrajetEnCours(d)
         // Dépôt → A connu (40), A → inconnu (30 théorique), inconnu → dépôt (30 théorique).
-        assertEquals(listOf(TempsReels.Route(40, 3), null, null), e.routes)
+        assertEquals(listOf(TempsReels.Route(40, 3), null, null), e.troncons.map { it.habituelle })
         assertEquals(100, e.minutes)
         assertEquals(1, e.reelles)
+        // Départ habituel du dépôt 07:00, 40 min de route, 80 min sur place d'habitude.
+        assertEquals("07:00", TempsReels.hhmm(e.depart))
+        assertEquals("07:40" to 80, TempsReels.hhmm(e.troncons[0].arrivee) to e.troncons[0].surPlace)
+        assertEquals("06:10", TempsReels.hhmm(TempsReels.duTrajetEnCours(d, 5 * 60 + 30).troncons[0].arrivee))
         // Le calcul poids lourd remplace l'estimation fixe pour les routes jamais faites.
         assertEquals(40 + 10 + 20, TempsReels.estimer(d, d.trajet, "", d.reglages.depot, listOf(9999, 600, 1200)).minutes)
         // Même route au retour : Raboni → dépôt sert pour dépôt → Raboni.
         val r = Gestion.ajouterFournisseurAuTrajet(trois, trois.fournisseurs[0]).first
-        assertEquals(listOf(30, 30), TempsReels.duTrajetEnCours(r).routes.map { it?.minutes })
+        assertEquals(listOf(30, 30), TempsReels.duTrajetEnCours(r).troncons.map { it.habituelle?.minutes })
         // Sans dépôt ni départ : pas de plantage.
         assertEquals(45, TempsReels.estimer(AppData(), listOf(d.trajet[0]), "", "").minutes)
     }

@@ -72,7 +72,7 @@ object Trajets {
             heure = heure,
             nom = nom.ifBlank { nomParDefaut(d, date) },
             depart = d.trajetDepart,
-            arrets = arrets.map { it.copy(id = Gestion.newId()) },
+            arrets = arrets.map { it.copy(id = Gestion.newId(), bloque = false) },
             arrivee = Gestion.arrivee(d),
         )
         return d.copy(trajetsEnregistres = listOf(t) + d.trajetsEnregistres) to t.id

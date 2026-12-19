@@ -1,5 +1,6 @@
 package com.moussaei.gestion.ui
 
+import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +24,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,13 +43,21 @@ import com.moussaei.gestion.core.ARRET_CHANTIER
 import com.moussaei.gestion.core.ARRET_FOURNISSEUR
 import com.moussaei.gestion.core.ARRET_LIBRE
 import com.moussaei.gestion.core.AppData
+import com.moussaei.gestion.core.ArretTrajet
 import com.moussaei.gestion.core.Gestion
+import com.moussaei.gestion.core.HistoriqueMaps
 import com.moussaei.gestion.core.STATUT_TERMINE
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.core.TempsReels
+import com.moussaei.gestion.core.Tournee
 import com.moussaei.gestion.core.Trajets
 import com.moussaei.gestion.util.Actions
 import com.moussaei.gestion.util.CalculPL
+import com.moussaei.gestion.util.Positions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Bouton « ➕ Trajet » / « ✓ Dans le trajet » (re-toucher retire l'arrêt). */
 @Composable
@@ -78,8 +89,18 @@ fun EcranTrajet(data: AppData, repo: Repository) {
         Actions.ouvrirUrl(ctx, url)
     }
 
+    val scope = rememberCoroutineScope()
+    var heureDepart by rememberSaveable { mutableStateOf(-1) } // -1 = heure habituelle
+    var calcul by remember { mutableStateOf(false) }
+    var rangement by remember { mutableStateOf<Tournee.Resultat?>(null) }
+
     val arrets = Gestion.trajetAJour(data)
     val arrivee = Gestion.arrivee(data)
+
+    // Position de chaque adresse, pour estimer les routes jamais faites. Sans réseau, on garde les temps fixes.
+    LaunchedEffect(arrets.map { it.adresse }, data.reglages.depot) {
+        try { Positions.placer(ctx, repo, listOf(data.reglages.depot, data.trajetDepart) + arrets.map { it.adresse }) { _, _ -> } } catch (e: IOException) { /* plus tard */ }
+    }
     val parties = Gestion.liensGoogleMaps(arrets, data.trajetDepart, arrivee)
 
     Column(
@@ -101,14 +122,40 @@ fun EcranTrajet(data: AppData, repo: Repository) {
             Vide("Aucun arrêt. Ajoute des chantiers, des fournisseurs ou une adresse.")
         } else {
             // Temps de route : tes temps réels quand la route est connue, sinon une estimation.
-            val temps = remember(data) { TempsReels.duTrajetEnCours(data) }
-            // Première route = départ → 1er arrêt, sauf si le départ est inconnu (pas de dépôt).
-            val decalage = if (data.trajetDepart.isBlank() && data.reglages.depot.isBlank()) 1 else 0
+            val temps = remember(data, heureDepart) { TempsReels.duTrajetEnCours(data, heureDepart.takeIf { it >= 0 }) }
             Text(
                 "📍 ${arrets.size} arrêt" + (if (arrets.size > 1) "s" else "") + " · ~" + Gestion.dureeTexte(temps.minutes) + " de route" + (if (arrivee.isNotBlank()) ", retour compris" else ""),
                 fontWeight = FontWeight.Bold,
             )
-            if (temps.reelles > 0) Ligne("🚛 ${temps.reelles} route" + (if (temps.reelles > 1) "s" else "") + " sur ${temps.routes.size} d'après tes trajets réels")
+            if (temps.reelles > 0) Ligne("🚛 ${temps.reelles} route" + (if (temps.reelles > 1) "s" else "") + " sur ${temps.troncons.size} d'après tes trajets réels")
+            Carte {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🕐 Départ " + TempsReels.hhmm(temps.depart) + " · fin vers " + TempsReels.hhmm(temps.fin), fontWeight = FontWeight.Bold)
+                        Ligne("Avec ton temps habituel à chaque arrêt, sans ta pause ni les bouchons du jour.")
+                        if (temps.minutes > Trajets.PAUSE_APRES) Ligne("⏸️ Plus de 4h30 de route : prévois 45 min de pause.", Couleurs.OrangeFonce)
+                    }
+                    BoutonPetit("Changer", Couleurs.Gris) {
+                        TimePickerDialog(ctx, { _, h, m -> heureDepart = h * 60 + m }, temps.depart / 60 % 24, temps.depart % 60, true).show()
+                    }
+                }
+            }
+            // Matériel livré avant d'être pris : à signaler même sans ranger.
+            remember(data) { Tournee.problemes(data, arrets) }.forEach { p ->
+                Ligne("⚠️ « ${p.materiel} » : tu passes à ${arrets[p.livrer].nom} avant de le prendre chez ${arrets[p.prendre].nom}.", Couleurs.OrangeFonce)
+            }
+            if (arrets.size > 1) BoutonPlein(if (calcul) "⏳ Je cherche le meilleur ordre…" else "🔀 Ranger mes arrêts", Couleurs.Orange) {
+                if (!calcul) {
+                    calcul = true
+                    scope.launch {
+                        try {
+                            val r = withContext(Dispatchers.Default) { Tournee.ranger(data, arrets, data.trajetDepart, arrivee, temps.depart) }
+                            if (r == null) Actions.toast(ctx, "❌ Impossible avec les arrêts bloqués 🔒 : débloques-en un")
+                            else rangement = r
+                        } finally { calcul = false }
+                    }
+                }
+            }
             arrets.forEachIndexed { i, a ->
                 Carte(lisere = if (a.type == ARRET_CHANTIER) Couleurs.Orange else if (a.type == ARRET_FOURNISSEUR) Couleurs.Bleu else Couleurs.Gris) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -119,13 +166,20 @@ fun EcranTrajet(data: AppData, repo: Repository) {
                             val icone = when (a.type) { ARRET_CHANTIER -> "🏗️ "; ARRET_FOURNISSEUR -> "📦 "; else -> "📌 " }
                             Text(icone + a.nom, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             if (a.adresse != a.nom) LienAdresse(a.adresse)
-                            temps.routes.getOrNull(i - decalage)?.let { Ligne("🚛 " + Gestion.dureeTexte(it.minutes) + " d'habitude (${it.fois} fois)") }
+                            temps.troncons.getOrNull(i)?.let { t ->
+                                Text("🕐 vers " + TempsReels.hhmm(t.arrivee) + " · " + Gestion.dureeTexte(t.surPlace) + " sur place", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Ligne(t.habituelle?.let { "🚛 " + Gestion.dureeTexte(it.minutes) + " d'habitude (${it.fois} fois)" } ?: ("🚛 ~" + Gestion.dureeTexte(t.minutes) + " de route (estimé)"))
+                            }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             PetitBouton("▲", i > 0) { repo.update { Gestion.deplacerArret(it, a.id, -1) } }
                             PetitBouton("▼", i < arrets.size - 1) { repo.update { Gestion.deplacerArret(it, a.id, 1) } }
                         }
-                        PetitBouton("✕", true) { repo.update { Gestion.retirerDuTrajet(it, a.id) } }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            PetitBouton("✕", true) { repo.update { Gestion.retirerDuTrajet(it, a.id) } }
+                            // Bloqué = garde sa place quand on range.
+                            PetitBouton(if (a.bloque) "🔒" else "🔓", true) { repo.update { Tournee.basculerBlocage(it, a.id) } }
+                        }
                     }
                 }
             }
@@ -182,6 +236,11 @@ fun EcranTrajet(data: AppData, repo: Repository) {
         }
     }
 
+    rangement?.let { r -> DialogueRangement(data, r, arrets, onFermer = { rangement = null }) {
+        repo.update { Tournee.ordonner(it, r.ordre.map { a -> a.id }) }
+        Actions.toast(ctx, "✅ Arrêts rangés")
+        rangement = null
+    } }
     if (choixArrets) ChoixArrets(data, repo) { choixArrets = false }
     if (adresseLibre) DialogueAdresse(
         titre = "Ajouter une adresse",
@@ -196,6 +255,31 @@ fun EcranTrajet(data: AppData, repo: Repository) {
     if (enregistrer) DialogueEnregistrerTrajet(data, repo) { enregistrer = false }
     if (mesTrajets) MesTrajets(data, repo) { mesTrajets = false }
     ConfirmationHost(confirmation)
+}
+
+/** Nouvel ordre proposé : rien ne change tant que ce n'est pas accepté. */
+@Composable
+private fun DialogueRangement(data: AppData, r: Tournee.Resultat, arrets: List<ArretTrajet>, onFermer: () -> Unit, onAccepter: () -> Unit) {
+    val aCorriger = Tournee.problemes(data, arrets).isNotEmpty()
+    val utile = aCorriger || r.gain >= Tournee.GAIN_MIN
+    val sansPosition = arrets.filter { !HistoriqueMaps.adressePrecise(it.adresse) || Trajets.coordonnees(data, it.adresse) == null }
+    AlertDialog(
+        onDismissRequest = onFermer,
+        title = { Text(if (utile) "🔀 Nouvel ordre" else "👍 Ton ordre est déjà bon") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                when {
+                    r.gain >= Tournee.GAIN_MIN -> Text(Gestion.dureeTexte(r.apres) + " de route au lieu de " + Gestion.dureeTexte(r.avant) + " : " + Gestion.dureeTexte(r.gain) + " de moins", fontWeight = FontWeight.Bold, color = Couleurs.VertFonce)
+                    aCorriger -> Text("Cet ordre te fait prendre le matériel avant de le livrer (" + Gestion.dureeTexte(r.apres) + " de route).", fontWeight = FontWeight.Bold)
+                    else -> Text("Je n'ai pas trouvé d'ordre nettement plus court que " + Gestion.dureeTexte(r.avant) + " de route.")
+                }
+                if (utile) r.ordre.forEachIndexed { i, a -> Text("${i + 1}. " + a.nom + if (a.bloque) " 🔒" else "") }
+                if (sansPosition.isNotEmpty()) Ligne("Adresse pas assez précise, donc ordre moins sûr : " + sansPosition.joinToString(", ") { it.nom }, Couleurs.OrangeFonce)
+            }
+        },
+        confirmButton = { if (utile) TextButton(onClick = onAccepter) { Text("Prendre cet ordre") } else TextButton(onClick = onFermer) { Text("OK") } },
+        dismissButton = { if (utile) TextButton(onClick = onFermer) { Text("Garder le mien") } },
+    )
 }
 
 @Composable

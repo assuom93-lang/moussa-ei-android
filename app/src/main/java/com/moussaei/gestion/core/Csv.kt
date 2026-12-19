@@ -68,9 +68,9 @@ object Csv {
         }
         l += ""
         l += "## TRAJET"
-        l += "id,type,ref,nom,adresse"
+        l += "id,type,ref,nom,adresse,bloque"
         if (d.trajetDepart.isNotBlank()) l += row("depart", "depart", "", "Départ", d.trajetDepart)
-        d.trajet.forEach { a -> l += row(a.id, a.type, a.ref, a.nom, a.adresse) }
+        d.trajet.forEach { a -> l += row(a.id, a.type, a.ref, a.nom, a.adresse, if (a.bloque) "1" else "0") }
         l += ""
         l += "## A_RENDRE"
         l += "id,enseigne,type,quantite,dateRecup,rendue,dateRendue,note"
@@ -203,7 +203,7 @@ object Csv {
                 )
                 "TRAJET" -> if (r.size >= 5 && c(0).isNotEmpty()) {
                     if (c(1) == "depart") depart = c(4)
-                    else trajet += ArretTrajet(id = c(0), type = c(1), ref = c(2), nom = c(3), adresse = c(4))
+                    else trajet += ArretTrajet(id = c(0), type = c(1), ref = c(2), nom = c(3), adresse = c(4), bloque = c(5) == "1")
                 }
                 "A_RENDRE" -> if (r.size >= 2 && c(0).isNotEmpty()) aRendre += PaletteARendre(
                     id = c(0), enseigne = c(1), type = c(2), quantite = c(3).toIntOrNull() ?: 1,

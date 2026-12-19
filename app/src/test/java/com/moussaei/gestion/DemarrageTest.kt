@@ -182,6 +182,14 @@ class DemarrageTest {
         // Trajet : chantier déjà dans le trajet, retour au dépôt
         ouvrirTuile("Trajet")
         compose.onAllNodesWithText("🏁 Retour au dépôt")[0].assertExists()
+        compose.onAllNodesWithText("🕐 Départ", substring = true)[0].assertExists()
+        // Deux arrêts sans position : rien à gagner, l'appli le dit sans changer l'ordre.
+        compose.runOnUiThread { repo.update { com.moussaei.gestion.core.Gestion.ajouterAuTrajet(it, "libre", "", "Autre", "5 rue Libre, 75001 Paris").first } }
+        compose.waitForIdle()
+        compose.onNodeWithText("🔀 Ranger mes arrêts").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("👍 Ton ordre est déjà bon").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("OK").performClick(); compose.waitForIdle()
+        check(repo.donnees.trajet.size == 2 && repo.donnees.trajet[1].nom == "Autre") { "trajet : ${repo.donnees.trajet}" }
         retour()
 
         // Plus de 60 trajets : les plus anciens s'affichent avec le bouton.
