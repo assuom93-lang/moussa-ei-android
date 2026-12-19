@@ -139,6 +139,11 @@ class DemarrageTest {
         compose.onAllNodesWithText("✕")[0].performClick(); compose.waitForIdle()
         retour()
 
+        // Section « Mes trajets » de l'accueil.
+        ouvrirTuile("Mes trajets")
+        compose.onNodeWithText("📍 Importer l'historique Google Maps").assertExists()
+        retour()
+
         // Heures : un jour estimé d'après Maps se valide d'un bouton.
         val jour = com.moussaei.gestion.core.Heures.jourOuvre(java.time.LocalDate.now())
         compose.runOnUiThread {

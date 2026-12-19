@@ -45,6 +45,7 @@ enum class Ecran(val icone: String, val titre: String, val avecRecherche: Boolea
     LEXIQUE("📖", "Lexique des agences", true),
     MATERIEL("🧱", "Matériel", true),
     BON("📄", "Lire un bon", false),
+    MES_TRAJETS("📚", "Mes trajets", false),
     RECUPERATIONS("📍", "Où j'ai récupéré", true),
     REGLAGES("⚙️", "Réglages", false),
 }
@@ -127,6 +128,7 @@ fun EcranPrincipal(repo: Repository, ecranDemande: Ecran?, onEcranConsomme: () -
                 Ecran.LEXIQUE -> EcranLexique(data, repo, recherche)
                 Ecran.MATERIEL -> EcranMateriel(data, repo, recherche)
                 Ecran.BON -> EcranBon(data, repo)
+                Ecran.MES_TRAJETS -> EcranMesTrajets(data, repo) { ouvrir(Ecran.TRAJET) }
                 Ecran.RECUPERATIONS -> EcranOuRecupere(data, repo, recherche)
                 Ecran.REGLAGES -> EcranReglages(data, repo)
             }

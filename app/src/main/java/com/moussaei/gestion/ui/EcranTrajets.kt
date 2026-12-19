@@ -7,12 +7,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -124,40 +128,52 @@ private fun LigneTrajet(t: TrajetEnregistre, avecDate: Boolean, onClick: () -> U
 /** Au-delà, la liste deviendrait lente à ouvrir. */
 private const val MAX_AFFICHES = 60
 
-/** Historique de tous les itinéraires enregistrés. */
+/** Historique des itinéraires, en fenêtre depuis l'écran Trajet. */
 @Composable
 fun MesTrajets(data: AppData, repo: Repository, onFermer: () -> Unit) {
+    FenetrePleine("📚 Mes trajets (${data.trajetsEnregistres.size})", onFermer) { ListeTrajets(data, repo, onFermer) }
+}
+
+/** Section « Mes trajets » de l'accueil. */
+@Composable
+fun EcranMesTrajets(data: AppData, repo: Repository, onTrajet: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ListeTrajets(data, repo, onTrajet)
+    }
+}
+
+/** Trajets préparés et réels, avec recherche et import Google Maps. [onRefait] : un trajet vient d'être rechargé. */
+@Composable
+private fun ColumnScope.ListeTrajets(data: AppData, repo: Repository, onRefait: () -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
     var importMaps by rememberSaveable { mutableStateOf(false) }
-    FenetrePleine("📚 Mes trajets (${data.trajetsEnregistres.size})", onFermer) {
-        OutlinedTextField(
-            value = q, onValueChange = { q = it },
-            placeholder = { Text("🔍 Nom, arrêt, date (2026-11)…") },
-            singleLine = true, modifier = Modifier.fillMaxWidth(),
+    OutlinedTextField(
+        value = q, onValueChange = { q = it },
+        placeholder = { Text("🔍 Nom, arrêt, date (2026-11)…") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    BoutonPetit("📍 Importer l'historique Google Maps", Couleurs.Indigo, Modifier.fillMaxWidth()) { importMaps = true }
+    val liste = Trajets.historique(data, q)
+    if (liste.isEmpty()) {
+        Vide(
+            if (data.trajetsEnregistres.isEmpty()) "Aucun itinéraire enregistré. Il est enregistré tout seul quand tu touches « Ouvrir dans Google Maps », ou avec « 💾 Enregistrer »."
+            else "Aucun trajet ne correspond",
         )
-        BoutonPetit("📍 Importer l'historique Google Maps", Couleurs.Indigo, Modifier.fillMaxWidth()) { importMaps = true }
-        val liste = Trajets.historique(data, q)
-        if (liste.isEmpty()) {
-            Vide(
-                if (data.trajetsEnregistres.isEmpty()) "Aucun itinéraire enregistré. Il est enregistré tout seul quand tu touches « Ouvrir dans Google Maps », ou avec « 💾 Enregistrer »."
-                else "Aucun trajet ne correspond",
-            )
-        }
-        var mois = ""
-        liste.take(MAX_AFFICHES).forEach { t ->
-            val m = t.date.take(7)
-            if (m != mois) {
-                mois = m
-                val titre = try { Heures.mois(m.substring(5, 7).toInt()) + " " + m.take(4) } catch (e: Exception) { m }
-                SectionTitre(titre)
-            }
-            LigneTrajet(t, true) { fiche = t.id }
-        }
-        if (liste.size > MAX_AFFICHES) Ligne("${liste.size - MAX_AFFICHES} trajets plus anciens : cherche une date (2026-11) ou un nom pour les voir.")
     }
+    var mois = ""
+    liste.take(MAX_AFFICHES).forEach { t ->
+        val m = t.date.take(7)
+        if (m != mois) {
+            mois = m
+            val titre = try { Heures.mois(m.substring(5, 7).toInt()) + " " + m.take(4) } catch (e: Exception) { m }
+            SectionTitre(titre)
+        }
+        LigneTrajet(t, true) { fiche = t.id }
+    }
+    if (liste.size > MAX_AFFICHES) Ligne("${liste.size - MAX_AFFICHES} trajets plus anciens : cherche une date (2026-11) ou un nom pour les voir.")
     if (importMaps) ImportHistoriqueMaps(data, repo) { importMaps = false }
-    fiche?.let { FicheTrajet(data, repo, it, onFermer = { fiche = null }, onRefait = { fiche = null; onFermer() }) }
+    fiche?.let { FicheTrajet(data, repo, it, onFermer = { fiche = null }, onRefait = { fiche = null; onRefait() }) }
 }
 
 private data class Etape(val libelle: String, val titre: String, val adresse: String, val couleur: Color, val heures: String = "")

@@ -170,6 +170,7 @@ private fun Tuiles(data: AppData, repo: Repository, onOuvrir: (Ecran, String) ->
         Couleurs.Bleu, Color.White, Modifier.fillMaxWidth(), grande = true,
     ) { onOuvrir(Ecran.TRAJET, "") }
 
+    val aNoter = Recups.aCompleter(data, LocalDate.now()).sumOf { it.recups.size }
     val tuiles = listOf(
         Triple(Ecran.CHANTIERS, "${data.chantiers.count { it.statut != com.moussaei.gestion.core.STATUT_TERMINE }} en cours", Couleurs.OrangeClair to Couleurs.OrangeFonce),
         Triple(Ecran.BON, "photo, PDF ou texte", Color(0xFFE0E7FF) to Couleurs.Indigo),
@@ -179,6 +180,12 @@ private fun Tuiles(data: AppData, repo: Repository, onOuvrir: (Ecran, String) ->
         Triple(Ecran.LEXIQUE, "${repo.catalogue.size} agences IDF", Couleurs.BleuClair to Couleurs.Bleu),
         Triple(Ecran.HISTORIQUE, "${data.archives.size} livrés", Couleurs.GrisClair to Couleurs.Gris),
         Triple(Ecran.HEURES, Heures.format(Heures.totalMois(data.heures, LocalDate.now().year, LocalDate.now().monthValue).total) + " ce mois", Couleurs.VertClair to Couleurs.VertFonce),
+        Triple(Ecran.MES_TRAJETS, "${data.trajetsEnregistres.size} enregistrés", Color(0xFFE0E7FF) to Couleurs.Indigo),
+        // Orange tant qu'il reste un matériel à noter.
+        Triple(
+            Ecran.RECUPERATIONS, if (aNoter == 0) "tout est noté" else "$aNoter matériel" + (if (aNoter > 1) "s" else "") + " à noter",
+            if (aNoter == 0) Couleurs.VertClair to Couleurs.VertFonce else Couleurs.Orange to Color.White,
+        ),
     )
     tuiles.chunked(2).forEach { ligne ->
         // Les deux tuiles d'une ligne prennent la hauteur de la plus grande.
@@ -189,12 +196,6 @@ private fun Tuiles(data: AppData, repo: Repository, onOuvrir: (Ecran, String) ->
             if (ligne.size == 1) Spacer(Modifier.weight(1f))
         }
     }
-    // Tout en bas : où chaque matériel a été pris.
-    val aNoter = Recups.aCompleter(data, LocalDate.now()).sumOf { it.recups.size }
-    Tuile(
-        Ecran.RECUPERATIONS, if (aNoter == 0) "tout est noté" else "$aNoter matériel" + (if (aNoter > 1) "s" else "") + " à noter",
-        if (aNoter == 0) Couleurs.VertClair else Couleurs.Orange, if (aNoter == 0) Couleurs.VertFonce else Color.White, Modifier.fillMaxWidth(), grande = true,
-    ) { onOuvrir(Ecran.RECUPERATIONS, "") }
 }
 
 @Composable
