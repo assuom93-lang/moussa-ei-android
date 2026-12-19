@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
  */
 object Rappel {
 
-    private const val CANAL = "rappel_heures"
+    const val CANAL = "rappel_heures"
     private const val TRAVAIL = "rappel_heures_15h"
     private const val PREFS = "reglages"
     private const val CLE_ACTIF = "rappel_actif"
@@ -64,8 +64,8 @@ object Rappel {
 
     fun creerCanal(ctx: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val canal = NotificationChannel(CANAL, "Rappel des heures", NotificationManager.IMPORTANCE_HIGH)
-            canal.description = "Rappel à 15h pour noter tes heures de travail"
+            val canal = NotificationChannel(CANAL, "Rappels", NotificationManager.IMPORTANCE_HIGH)
+            canal.description = "Heures à noter (15h) et trajets à importer (vendredi 17h)"
             ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(canal)
         }
     }

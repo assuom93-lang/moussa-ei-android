@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.cos
@@ -171,6 +172,7 @@ object HistoriqueMaps {
 
     /** Plus court, la journée est sûrement incomplète : on ne remplit pas tout seul. */
     private const val DUREE_MIN_H = 4L
+    private const val DUREE_COMPLETE_H = 7L
 
     /** Début et fin de journée d'après le trajet réel : arrivée au premier lieu, départ du dernier. */
     fun horaires(t: TrajetEnregistre): Pair<String, String>? {
@@ -184,19 +186,34 @@ object HistoriqueMaps {
      * Remplit les jours vides (marqués « estimé ») avec les trajets réels. Un jour saisi, validé ou en congé
      * n'est jamais modifié ; un jour estimé suit un nouvel import. Il faut avoir vu le retour au dépôt.
      */
-    fun remplirHeures(d: AppData, aujourdhui: LocalDate): AppData {
+    fun remplirHeures(d: AppData, maintenant: LocalDateTime): AppData {
+        val aujourdhui = maintenant.toLocalDate().toString()
         val nouvelles = HashMap<String, Heure>()
         for (t in d.trajetsEnregistres) {
             val (debut, fin) = horaires(t) ?: continue
-            if (t.date >= aujourdhui.toString() || t.arrets.lastOrNull()?.type != ARRET_DEPOT) continue
-            val duree = Duration.between(Heures.parseHeure(debut) ?: continue, Heures.parseHeure(fin) ?: continue)
+            if (t.date > aujourdhui || t.arrets.lastOrNull()?.type != ARRET_DEPOT) continue
+            val hFin = Heures.parseHeure(fin) ?: continue
+            val duree = Duration.between(Heures.parseHeure(debut) ?: continue, hFin)
             if (duree.toHours() < DUREE_MIN_H) continue
+            // Le jour même : seulement si la journée est complète et finie depuis un moment (import du vendredi soir).
+            if (t.date == aujourdhui && (duree.toHours() < DUREE_COMPLETE_H || maintenant.toLocalTime() < hFin.plusMinutes(30))) continue
             val h = d.heures[t.date]
             if (h != null && h.remplie && !h.estime) continue
             nouvelles[t.date] = (h ?: Heure()).copy(debut = debut, fin = fin, estime = true)
         }
         return if (nouvelles.isEmpty()) d else d.copy(heures = d.heures + nouvelles)
     }
+
+    // ---------- Rappel du vendredi ----------
+
+    /** Prochain vendredi à 17h, strictement après [maintenant]. */
+    fun prochainRappel(maintenant: LocalDateTime): LocalDateTime {
+        val vendredi = maintenant.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY)).atTime(17, 0)
+        return if (vendredi > maintenant) vendredi else vendredi.plusWeeks(1)
+    }
+
+    /** Vrai si la journée est déjà importée : pas besoin de rappeler. */
+    fun aJour(d: AppData, jour: LocalDate): Boolean = d.trajetsEnregistres.any { it.deMaps && it.date >= jour.toString() }
 
     // ---------- Arrêts non reconnus ----------
 

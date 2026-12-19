@@ -49,6 +49,7 @@ import com.moussaei.gestion.core.AppData
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Heures
 import com.moussaei.gestion.core.STATUT_TERMINE
+import com.moussaei.gestion.core.TempsReels
 import com.moussaei.gestion.core.TrajetEnregistre
 import com.moussaei.gestion.core.Trajets
 import com.moussaei.gestion.data.Repository
@@ -256,6 +257,10 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
                     )
                 }
                 else -> Ligne("Pas encore calculé.")
+            }
+            if (!t.deMaps && t.arrets.isNotEmpty()) {
+                val reel = remember(data, id) { TempsReels.estimer(data, t.arrets, t.depart, t.arrivee, t.troncons) }
+                if (reel.reelles > 0) Ligne("📍 Avec tes temps réels (${reel.reelles} route" + (if (reel.reelles > 1) "s" else "") + " sur ${reel.routes.size}) : ~" + Heures.formatMinutes(reel.minutes), MaterialTheme.colorScheme.onSurface)
             }
             if (erreur.isNotBlank()) Ligne("❌ $erreur", Couleurs.RougeFonce)
             if (aCle && !enCours && !t.deMaps) BoutonPetit(if (t.calcule) "↻ Recalculer" else "🚛 Calculer le temps de route", Couleurs.Indigo) { calculer() }

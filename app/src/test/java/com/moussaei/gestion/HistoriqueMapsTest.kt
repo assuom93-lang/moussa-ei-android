@@ -14,6 +14,7 @@ import com.moussaei.gestion.core.Heure
 import com.moussaei.gestion.core.Heures
 import com.moussaei.gestion.core.HistoriqueMaps
 import com.moussaei.gestion.core.Reglages
+import com.moussaei.gestion.core.TempsReels
 import com.moussaei.gestion.core.Trajets
 import com.moussaei.gestion.util.LectureTimeline
 import org.junit.Assert.assertEquals
@@ -147,29 +148,63 @@ class HistoriqueMapsTest {
     fun heuresRempliesSiVides() {
         val d = HistoriqueMaps.importer(donnees(), lire(fichier(*journee())), depuis).data
         val demain = lundi.plusDays(1)
-        val h = HistoriqueMaps.remplirHeures(d, demain)
+        val h = HistoriqueMaps.remplirHeures(d, demain.atTime(8, 0))
         assertEquals(Heure("06:25", "15:30", estime = true), h.heures["2026-11-02"])
         assertEquals(Heures.Etat.ESTIME, Heures.etat(h.heures, lundi, demain))
         assertTrue(Heures.recapMois(h.heures, 2026, 11).contains("06:25 → 15:30 = 8h05 (estimé)"))
         assertEquals(h.heures, Csv.import(Csv.export(h))!!.data.heures)
-        assertEquals(h, HistoriqueMaps.remplirHeures(h, demain))
+        assertEquals(h, HistoriqueMaps.remplirHeures(h, demain.atTime(8, 0)))
         // Déjà saisi, validé ou en congé : jamais modifié.
         for (x in listOf(Heure("06:30", "16:00"), Heure("06:25", "15:30"), Heure("", "", true))) {
             val s = Gestion.enregistrerHeure(d, lundi, x)
-            assertEquals(s, HistoriqueMaps.remplirHeures(s, demain))
+            assertEquals(s, HistoriqueMaps.remplirHeures(s, demain.atTime(8, 0)))
         }
         // Une note ou un relevé chrono sur un jour sans fin est gardé.
         val note = Gestion.enregistrerHeure(d, lundi, Heure("06:30", "", note = "pluie", conduiteMin = 200))
-        assertEquals(Heure("06:25", "15:30", note = "pluie", conduiteMin = 200, estime = true), HistoriqueMaps.remplirHeures(note, demain).heures["2026-11-02"])
+        assertEquals(Heure("06:25", "15:30", note = "pluie", conduiteMin = 200, estime = true), HistoriqueMaps.remplirHeures(note, demain.atTime(8, 0)).heures["2026-11-02"])
         // Aujourd'hui, ou retour au dépôt non vu : rien d'automatique, mais les horaires sont proposés.
-        assertTrue(HistoriqueMaps.remplirHeures(d, lundi).heures.isEmpty())
+        assertTrue(HistoriqueMaps.remplirHeures(d, lundi.atTime(15, 45)).heures.isEmpty())
+        assertEquals(1, HistoriqueMaps.remplirHeures(d, lundi.atTime(17, 0)).heures.size) // le soir même, journée complète
         val t = d.trajetsEnregistres.single()
         val sansRetour = Trajets.retirerArret(d, t.id, t.arrets.last().id)
-        assertTrue(HistoriqueMaps.remplirHeures(sansRetour, demain).heures.isEmpty())
+        assertTrue(HistoriqueMaps.remplirHeures(sansRetour, demain.atTime(8, 0)).heures.isEmpty())
         assertEquals("06:25" to "15:30", HistoriqueMaps.horaires(t))
         // Trajets déjà importés avec la version précédente : remplis à la mise à jour.
         val ancien = d.copy(reglages = d.reglages.copy(version = 44))
         assertEquals(1, Gestion.migrer(ancien, emptyList()).heures.size)
+    }
+
+    @Test
+    fun tempsDeRouteReels() {
+        // Trois jours : dépôt → Chantier A en 40 min ; il faut au moins 2 fois.
+        val un = HistoriqueMaps.importer(donnees(), lire(fichier(*journee())), depuis).data
+        assertTrue(TempsReels.routes(un).isEmpty())
+        val trois = HistoriqueMaps.importer(un, lire(fichier(*journee("2026-11-03"), *journee("2026-11-04"))), depuis).data
+        var d = Gestion.ajouterChantierAuTrajet(trois, trois.chantiers[0]).first
+        d = Gestion.ajouterAuTrajet(d, ARRET_LIBRE, "", "", "99 rue Jamais, 75000 Paris").first
+        val e = TempsReels.duTrajetEnCours(d)
+        // Dépôt → A connu (40), A → inconnu (30 théorique), inconnu → dépôt (30 théorique).
+        assertEquals(listOf(TempsReels.Route(40, 3), null, null), e.routes)
+        assertEquals(100, e.minutes)
+        assertEquals(1, e.reelles)
+        // Le calcul poids lourd remplace l'estimation fixe pour les routes jamais faites.
+        assertEquals(40 + 10 + 20, TempsReels.estimer(d, d.trajet, "", d.reglages.depot, listOf(9999, 600, 1200)).minutes)
+        // Même route au retour : Raboni → dépôt sert pour dépôt → Raboni.
+        val r = Gestion.ajouterFournisseurAuTrajet(trois, trois.fournisseurs[0]).first
+        assertEquals(listOf(30, 30), TempsReels.duTrajetEnCours(r).routes.map { it?.minutes })
+        // Sans dépôt ni départ : pas de plantage.
+        assertEquals(45, TempsReels.estimer(AppData(), listOf(d.trajet[0]), "", "").minutes)
+    }
+
+    @Test
+    fun rappelDuVendredi() {
+        val vendredi = LocalDate.of(2026, 12, 18)
+        assertEquals(vendredi.atTime(17, 0), HistoriqueMaps.prochainRappel(vendredi.atTime(16, 59)))
+        assertEquals(vendredi.plusWeeks(1).atTime(17, 0), HistoriqueMaps.prochainRappel(vendredi.atTime(17, 0)))
+        assertEquals(vendredi.plusWeeks(1).atTime(17, 0), HistoriqueMaps.prochainRappel(vendredi.plusDays(1).atTime(9, 0)))
+        val d = HistoriqueMaps.importer(donnees(), lire(fichier(*journee())), depuis).data
+        assertTrue(HistoriqueMaps.aJour(d, lundi))
+        assertFalse(HistoriqueMaps.aJour(d, lundi.plusDays(1)))
     }
 
     @Test

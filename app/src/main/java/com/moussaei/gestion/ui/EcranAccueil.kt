@@ -38,6 +38,7 @@ import com.moussaei.gestion.core.AppData
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.Heures
 import com.moussaei.gestion.core.Recups
+import com.moussaei.gestion.core.TempsReels
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.util.Actions
 import java.time.LocalDate
@@ -124,7 +125,7 @@ private fun Resume(data: AppData, onOuvrir: (Ecran, String) -> Unit) {
         LigneResume(
             "🗺️",
             if (trajet.isEmpty()) "Aucun trajet préparé"
-            else "Trajet : ${trajet.size} arrêt" + (if (trajet.size > 1) "s" else "") + " · ~" + Gestion.dureeTexte(Gestion.minutesEstimees(trajet)),
+            else "Trajet : ${trajet.size} arrêt" + (if (trajet.size > 1) "s" else "") + " · ~" + Gestion.dureeTexte(TempsReels.duTrajetEnCours(data).minutes),
         ) { onOuvrir(Ecran.TRAJET, "") }
         LigneResume("🏗️", if (aLivrer == 0) "Rien à livrer" else "$aLivrer matériel" + (if (aLivrer > 1) "s" else "") + " chargé" + (if (aLivrer > 1) "s" else "") + " à livrer") { onOuvrir(Ecran.CAMION, "") }
         val nbRendre = Gestion.nbARendre(data)

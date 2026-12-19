@@ -40,6 +40,7 @@ import com.moussaei.gestion.core.Csv
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.rappel.Rappel
+import com.moussaei.gestion.rappel.RappelMaps
 import com.moussaei.gestion.util.Actions
 import java.io.File
 import java.time.LocalDate
@@ -59,6 +60,13 @@ fun EcranReglages(data: AppData, repo: Repository) {
 
     val permissionNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) activerRappel() else Actions.toast(ctx, "Sans l'autorisation des notifications, le rappel ne peut pas s'afficher")
+    }
+
+    // Affiché éteint tant que les notifications ne sont pas autorisées : il ne pourrait pas sonner.
+    var rappelMaps by remember { mutableStateOf(RappelMaps.estActif(ctx) && RappelMaps.autorise(ctx)) }
+    val permissionMaps = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) { RappelMaps.activer(ctx, true); rappelMaps = true }
+        else Actions.toast(ctx, "Sans l'autorisation des notifications, le rappel ne peut pas s'afficher")
     }
 
     fun preparerImport(texte: String) {
@@ -98,7 +106,7 @@ fun EcranReglages(data: AppData, repo: Repository) {
         CarteCalculPL()
 
         Carte {
-            TitreCarte("⏰ Rappel heures de travail")
+            TitreCarte("⏰ Rappels")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Rappel 15h", fontWeight = FontWeight.SemiBold)
@@ -110,6 +118,16 @@ fun EcranReglages(data: AppData, repo: Repository) {
                         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                     ) permissionNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else activerRappel()
+                })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Rappel du vendredi 17h", fontWeight = FontWeight.SemiBold)
+                    Ligne(if (rappelMaps) "📍 Importer l'historique Google Maps de la semaine" else "❌ Rappel désactivé")
+                }
+                Switch(checked = rappelMaps, onCheckedChange = { on ->
+                    if (on && !RappelMaps.autorise(ctx)) permissionMaps.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else { RappelMaps.activer(ctx, on); rappelMaps = on }
                 })
             }
         }

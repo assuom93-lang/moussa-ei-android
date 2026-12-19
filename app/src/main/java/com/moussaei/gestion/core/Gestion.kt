@@ -397,7 +397,7 @@ object Gestion {
         }
         if (x.reglages.version < 43) x = retirerAgencesAuto(x, catalogue)
         if (x.reglages.version < 44) x = completerEnseignes(x) // PUM ajouté aux enseignes connues
-        if (x.reglages.version < 45) x = HistoriqueMaps.remplirHeures(x, LocalDate.now()) // trajets Maps déjà importés
+        if (x.reglages.version < 45) x = HistoriqueMaps.remplirHeures(x, java.time.LocalDateTime.now()) // trajets Maps déjà importés
         return x.copy(reglages = x.reglages.copy(version = VERSION_DONNEES))
     }
 
@@ -521,12 +521,8 @@ object Gestion {
 
     fun changerDepart(d: AppData, adresse: String): AppData = d.copy(trajetDepart = adresse.trim())
 
-    /** Estimation de la v3.21 : ~45 min vers un chantier, ~30 min vers un fournisseur ou une adresse. */
     /** Adresse d'arrivée du trajet (dépôt) ou "" si le retour au dépôt est désactivé. */
     fun arrivee(d: AppData): String = if (d.reglages.finirAuDepot) d.reglages.depot else ""
-
-    fun minutesEstimees(arrets: List<ArretTrajet>, depuisDepart: Boolean = true): Int =
-        (if (depuisDepart) arrets else arrets.drop(1)).sumOf { if (it.type == ARRET_CHANTIER) 45 else 30 }
 
     fun dureeTexte(min: Int): String {
         val h = min / 60

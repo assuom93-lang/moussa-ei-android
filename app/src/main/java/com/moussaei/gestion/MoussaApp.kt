@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Log
 import com.moussaei.gestion.data.Repository
 import com.moussaei.gestion.rappel.Rappel
+import com.moussaei.gestion.rappel.RappelMaps
 import java.io.File
 import java.time.LocalDateTime
 
@@ -38,6 +39,12 @@ open class MoussaApp : Application() {
             Log.e("MoussaEI", "Rappel indisponible", e)
             ecrireRapport(e, "rappel")
         }
+        programmerRappelMaps()
+    }
+
+    private fun programmerRappelMaps() {
+        // Un simple confort : en cas d'échec, pas de rapport de plantage au prochain démarrage.
+        try { RappelMaps.programmerSiActif(this) } catch (e: Throwable) { Log.w("MoussaEI", "Rappel Maps indisponible", e) }
     }
 
     val fichierRapport: File get() = File(filesDir, "plantage.txt")

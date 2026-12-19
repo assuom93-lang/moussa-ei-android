@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Locale
 
 /** Import de l'historique Google Maps : lecture du fichier, placement des adresses, création des trajets réels. */
@@ -39,7 +40,7 @@ object ImportMaps {
         var heuresRemplies = 0
         repo.update { d ->
             bilan = HistoriqueMaps.importer(d, brut, depuis)
-            HistoriqueMaps.remplirHeures(bilan.data, LocalDate.now()).also { x -> heuresRemplies = x.heures.count { (k, h) -> h.estime && d.heures[k]?.estime != true } }
+            HistoriqueMaps.remplirHeures(bilan.data, LocalDateTime.now()).also { x -> heuresRemplies = x.heures.count { (k, h) -> h.estime && d.heures[k]?.estime != true } }
         }
 
         // Adresse des arrêts non reconnus : du confort, on s'arrête sans bruit si le réseau manque.

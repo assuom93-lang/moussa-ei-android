@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +43,7 @@ import com.moussaei.gestion.core.AppData
 import com.moussaei.gestion.core.Gestion
 import com.moussaei.gestion.core.STATUT_TERMINE
 import com.moussaei.gestion.data.Repository
+import com.moussaei.gestion.core.TempsReels
 import com.moussaei.gestion.core.Trajets
 import com.moussaei.gestion.util.Actions
 import com.moussaei.gestion.util.CalculPL
@@ -98,10 +100,15 @@ fun EcranTrajet(data: AppData, repo: Repository) {
         if (arrets.isEmpty()) {
             Vide("Aucun arrêt. Ajoute des chantiers, des fournisseurs ou une adresse.")
         } else {
+            // Temps de route : tes temps réels quand la route est connue, sinon une estimation.
+            val temps = remember(data) { TempsReels.duTrajetEnCours(data) }
+            // Première route = départ → 1er arrêt, sauf si le départ est inconnu (pas de dépôt).
+            val decalage = if (data.trajetDepart.isBlank() && data.reglages.depot.isBlank()) 1 else 0
             Text(
-                "📍 ${arrets.size} arrêt" + (if (arrets.size > 1) "s" else "") + " · ~" + Gestion.dureeTexte(Gestion.minutesEstimees(arrets)) + " de trajet",
+                "📍 ${arrets.size} arrêt" + (if (arrets.size > 1) "s" else "") + " · ~" + Gestion.dureeTexte(temps.minutes) + " de route" + (if (arrivee.isNotBlank()) ", retour compris" else ""),
                 fontWeight = FontWeight.Bold,
             )
+            if (temps.reelles > 0) Ligne("🚛 ${temps.reelles} route" + (if (temps.reelles > 1) "s" else "") + " sur ${temps.routes.size} d'après tes trajets réels")
             arrets.forEachIndexed { i, a ->
                 Carte(lisere = if (a.type == ARRET_CHANTIER) Couleurs.Orange else if (a.type == ARRET_FOURNISSEUR) Couleurs.Bleu else Couleurs.Gris) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -112,6 +119,7 @@ fun EcranTrajet(data: AppData, repo: Repository) {
                             val icone = when (a.type) { ARRET_CHANTIER -> "🏗️ "; ARRET_FOURNISSEUR -> "📦 "; else -> "📌 " }
                             Text(icone + a.nom, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             if (a.adresse != a.nom) LienAdresse(a.adresse)
+                            temps.routes.getOrNull(i - decalage)?.let { Ligne("🚛 " + Gestion.dureeTexte(it.minutes) + " d'habitude (${it.fois} fois)") }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             PetitBouton("▲", i > 0) { repo.update { Gestion.deplacerArret(it, a.id, -1) } }
