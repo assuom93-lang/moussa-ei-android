@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -172,35 +171,35 @@ private fun Tuiles(data: AppData, repo: Repository, onOuvrir: (Ecran, String) ->
     ) { onOuvrir(Ecran.TRAJET, "") }
 
     val aNoter = Recups.aCompleter(data, LocalDate.now()).sumOf { it.recups.size }
+    val nbRendre = Gestion.nbARendre(data)
     val tuiles = listOf(
-        Triple(Ecran.CHANTIERS, "${data.chantiers.count { it.statut != com.moussaei.gestion.core.STATUT_TERMINE }} en cours", Couleurs.OrangeClair to Couleurs.OrangeFonce),
-        Triple(Ecran.BON, "photo, PDF ou texte", Color(0xFFE0E7FF) to Couleurs.Indigo),
-        Triple(Ecran.FOURNISSEURS, "${data.fournisseurs.size}", Couleurs.BleuClair to Couleurs.Bleu),
-        Triple(Ecran.PALETTES, Gestion.nbARendre(data).let { if (it > 0) "$it à rendre" else "${data.palettes.size} types" }, FondPalette to CouleurPalette),
-        Triple(Ecran.MATERIEL, "${data.produits.size} produits", Color(0xFFFFEDD5) to Color(0xFF9A3412)),
-        Triple(Ecran.LEXIQUE, "${repo.catalogue.size} agences IDF", Couleurs.BleuClair to Couleurs.Bleu),
-        Triple(Ecran.HISTORIQUE, "${data.archives.size} livrés", Couleurs.GrisClair to Couleurs.Gris),
-        Triple(Ecran.HEURES, Heures.format(Heures.totalMois(data.heures, LocalDate.now().year, LocalDate.now().monthValue).total) + " ce mois", Couleurs.VertClair to Couleurs.VertFonce),
-        Triple(Ecran.MES_TRAJETS, "${data.trajetsEnregistres.size} enregistrés", Color(0xFFE0E7FF) to Couleurs.Indigo),
+        InfoTuile(Ecran.CHANTIERS, "${data.chantiers.count { it.statut != com.moussaei.gestion.core.STATUT_TERMINE }} en cours", Couleurs.OrangeClair, Couleurs.OrangeFonce),
+        InfoTuile(Ecran.MATERIEL, "${data.produits.size} produits · photo, PDF ou texte", Color(0xFFFFEDD5), Color(0xFF9A3412), "Matériel et bons"),
+        InfoTuile(Ecran.FOURNISSEURS, "${data.fournisseurs.size}", Couleurs.BleuClair, Couleurs.Bleu),
+        InfoTuile(Ecran.HEURES, Heures.format(Heures.totalMois(data.heures, LocalDate.now().year, LocalDate.now().monthValue).total) + " ce mois", Couleurs.VertClair, Couleurs.VertFonce),
+        InfoTuile(Ecran.MES_TRAJETS, "${data.trajetsEnregistres.size} enregistrés", Color(0xFFE0E7FF), Couleurs.Indigo),
         // Orange tant qu'il reste un matériel à noter.
-        Triple(
-            Ecran.RECUPERATIONS, if (aNoter == 0) "tout est noté" else "$aNoter matériel" + (if (aNoter > 1) "s" else "") + " à noter",
-            if (aNoter == 0) Couleurs.VertClair to Couleurs.VertFonce else Couleurs.Orange to Color.White,
+        if (aNoter == 0) InfoTuile(Ecran.RECUPERATIONS, "tout est noté", Couleurs.VertClair, Couleurs.VertFonce)
+        else InfoTuile(Ecran.RECUPERATIONS, "$aNoter matériel" + (if (aNoter > 1) "s" else "") + " à noter", Couleurs.Orange, Color.White),
+        InfoTuile(
+            Ecran.PALETTES, (if (nbRendre > 0) "$nbRendre à rendre · " else "") + "${data.palettes.size} palettes · ${data.archives.size} livrés",
+            FondPalette, CouleurPalette, "Palettes, agences, historique",
         ),
     )
     tuiles.chunked(2).forEach { ligne ->
-        // Les deux tuiles d'une ligne prennent la hauteur de la plus grande.
+        // Les deux tuiles d'une ligne prennent la hauteur de la plus grande ; seule, elle prend toute la largeur.
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ligne.forEach { (e, info, couleurs) ->
-                Tuile(e, info, couleurs.first, couleurs.second, Modifier.weight(1f).fillMaxHeight()) { onOuvrir(e, "") }
+            ligne.forEach { t ->
+                Tuile(t.ecran, t.info, t.fond, t.couleur, Modifier.weight(1f).fillMaxHeight(), titre = t.titre) { onOuvrir(t.ecran, "") }
             }
-            if (ligne.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
 
+private data class InfoTuile(val ecran: Ecran, val info: String, val fond: Color, val couleur: Color, val titre: String = ecran.titre)
+
 @Composable
-private fun Tuile(e: Ecran, info: String, fond: Color, couleur: Color, modifier: Modifier, grande: Boolean = false, onClick: () -> Unit) {
+private fun Tuile(e: Ecran, info: String, fond: Color, couleur: Color, modifier: Modifier, grande: Boolean = false, titre: String = e.titre, onClick: () -> Unit) {
     Column(
         modifier
             .heightIn(min = if (grande) 96.dp else 104.dp)
@@ -215,13 +214,13 @@ private fun Tuile(e: Ecran, info: String, fond: Color, couleur: Color, modifier:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(e.icone, fontSize = 34.sp)
                 Column(Modifier.padding(start = 12.dp)) {
-                    Text(e.titre, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = couleur)
+                    Text(titre, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = couleur)
                     Text(info, fontSize = 13.sp, color = couleur.copy(alpha = 0.85f))
                 }
             }
         } else {
             Text(e.icone, fontSize = 30.sp)
-            Text(e.titre, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = couleur, textAlign = TextAlign.Center)
+            Text(titre, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = couleur, textAlign = TextAlign.Center)
             Text(info, fontSize = 12.sp, color = couleur.copy(alpha = 0.85f), textAlign = TextAlign.Center)
         }
     }

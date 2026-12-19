@@ -3,6 +3,7 @@ package com.moussaei.gestion.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,14 @@ enum class Ecran(val icone: String, val titre: String, val avecRecherche: Boolea
     MES_TRAJETS("📚", "Mes trajets", false),
     RECUPERATIONS("📍", "Où j'ai récupéré", true),
     REGLAGES("⚙️", "Réglages", false),
+    ;
+
+    /** Sections réunies sous une seule tuile de l'accueil, avec un onglet chacune (la première s'ouvre). */
+    val onglets: List<Ecran> get() = GROUPES.firstOrNull { this in it } ?: emptyList()
+
+    companion object {
+        private val GROUPES by lazy { listOf(listOf(MATERIEL, BON), listOf(PALETTES, LEXIQUE, HISTORIQUE)) }
+    }
 }
 
 @Composable
@@ -56,7 +66,14 @@ fun EcranPrincipal(repo: Repository, ecranDemande: Ecran?, onEcranConsomme: () -
     var ecran by rememberSaveable { mutableStateOf<Ecran?>(null) } // null = accueil
     var recherche by rememberSaveable { mutableStateOf("") }
 
-    fun ouvrir(e: Ecran?, q: String = "") { ecran = e; recherche = q }
+    // En changeant d'onglet, chaque section garde où elle en était (un bon déjà lu, par exemple).
+    val etats = rememberSaveableStateHolder()
+
+    fun ouvrir(e: Ecran?, q: String = "") {
+        val avant = ecran
+        if (avant != null && avant != e && (e == null || e !in avant.onglets)) (avant.onglets + avant).forEach { etats.removeState(it.name) }
+        ecran = e; recherche = q
+    }
 
     LaunchedEffect(ecranDemande) {
         if (ecranDemande != null) { ouvrir(ecranDemande); onEcranConsomme() }
@@ -97,6 +114,13 @@ fun EcranPrincipal(repo: Repository, ecranDemande: Ecran?, onEcranConsomme: () -
         }
 
         val e = ecran
+        if (e != null && e.onglets.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                e.onglets.forEach { o ->
+                    BoutonPetit(o.icone + " " + if (o == Ecran.LEXIQUE) "Agences" else o.titre, if (o == e) Couleurs.Bleu else Couleurs.Gris, Modifier.weight(1f)) { if (o != e) ouvrir(o) }
+                }
+            }
+        }
         if (e != null && e.avecRecherche) {
             OutlinedTextField(
                 value = recherche,
@@ -116,7 +140,7 @@ fun EcranPrincipal(repo: Repository, ecranDemande: Ecran?, onEcranConsomme: () -
         }
 
         Column(Modifier.weight(1f).navigationBarsPadding()) {
-            when (e) {
+            etats.SaveableStateProvider(e?.name ?: "ACCUEIL") { when (e) {
                 null -> EcranAccueil(data, repo, onOuvrir = { ec, q -> ouvrir(ec, q) })
                 Ecran.TRAJET -> EcranTrajet(data, repo)
                 Ecran.CHANTIERS -> EcranChantiers(data, repo, recherche)
@@ -131,7 +155,7 @@ fun EcranPrincipal(repo: Repository, ecranDemande: Ecran?, onEcranConsomme: () -
                 Ecran.MES_TRAJETS -> EcranMesTrajets(data, repo) { ouvrir(Ecran.TRAJET) }
                 Ecran.RECUPERATIONS -> EcranOuRecupere(data, repo, recherche)
                 Ecran.REGLAGES -> EcranReglages(data, repo)
-            }
+            } }
         }
     }
 }

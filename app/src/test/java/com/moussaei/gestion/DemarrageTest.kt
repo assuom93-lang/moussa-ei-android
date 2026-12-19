@@ -89,22 +89,35 @@ class DemarrageTest {
 
         check(d.produits.any { it.nom == "Chaise" } && d.produits.any { it.nom == "Rubalise" }) { "catalogue matériel : ${d.produits.map { it.nom }}" }
 
-        for (t in listOf("Chargement camion", "Trajet", "Livraison chantiers", "Lire un bon", "Fournisseurs", "Palettes", "Matériel", "Lexique des agences", "Historique", "Heures")) {
+        for (t in listOf("Chargement camion", "Trajet", "Livraison chantiers", "Fournisseurs", "Matériel et bons", "Palettes, agences, historique", "Mes trajets", "Où j'ai récupéré", "Heures")) {
             ouvrirTuile(t)
             retour()
         }
         // Réglages
         compose.onNodeWithText("⚙️").performClick(); compose.waitForIdle(); retour()
 
-        // Palettes → agences Point P (fournisseurs + lexique)
-        ouvrirTuile("Palettes")
-        compose.onAllNodesWithText("🏬 Voir les agences Point P (📍 / ➕ Trajet)")[0].performScrollTo().performClick(); compose.waitForIdle()
+        // Onglets : agences et historique, puis le bon.
+        ouvrirTuile("Palettes, agences, historique")
+        compose.onNodeWithText("📖 Agences").performClick(); compose.waitForIdle()
+        compose.onAllNodesWithText("Point P", substring = true)[0].assertExists()
+        compose.onNodeWithText("📂 Historique").performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Chaise").assertExists()
+        retour()
+        ouvrirTuile("Matériel et bons")
+        compose.onNodeWithText("📄 Lire un bon").performClick(); compose.waitForIdle()
+        compose.onNodeWithText("📋 Coller un texte (WhatsApp, SMS…)").assertExists()
+        retour()
+
+        // Palettes : toucher l'enseigne → ses agences (fournisseurs + lexique)
+        ouvrirTuile("Palettes, agences, historique")
+        compose.onNodeWithText("🪵 Palette verte").assertExists()
+        compose.onNodeWithText("🏬 Point P").performScrollTo().performClick(); compose.waitForIdle()
         compose.onAllNodesWithText("✕")[0].performClick(); compose.waitForIdle()
         retour()
 
         // Palettes → « J'ai récupéré des palettes »
-        ouvrirTuile("Palettes")
-        compose.onNodeWithText("➕ J'ai récupéré des palettes").performScrollTo().performClick(); compose.waitForIdle()
+        ouvrirTuile("Palettes, agences, historique")
+        compose.onNodeWithText("↩ J'ai récupéré des palettes à rendre").performScrollTo().performClick(); compose.waitForIdle()
         compose.onAllNodesWithText("✕")[0].performClick(); compose.waitForIdle()
         retour()
 
@@ -113,6 +126,10 @@ class DemarrageTest {
         compose.waitForIdle()
         compose.onAllNodesWithText("Où aller")[0].assertExists()
         compose.onAllNodesWithText("Chaise")[0].assertExists()
+        // Aller voir le matériel puis revenir : le bon est toujours là.
+        compose.onNodeWithText("🧱 Matériel").performClick(); compose.waitForIdle()
+        compose.onNodeWithText("📄 Lire un bon").performClick(); compose.waitForIdle()
+        compose.onAllNodesWithText("Où aller")[0].assertExists()
         retour()
 
         // Chargement rangé par fournisseur : tout chargé → à noter dans « Où j'ai récupéré ».
@@ -157,7 +174,7 @@ class DemarrageTest {
         retour()
 
         // Matériel : fiche produit
-        ouvrirTuile("Matériel")
+        ouvrirTuile("Matériel et bons")
         compose.onAllNodesWithText("Rubalise")[0].performScrollTo().performClick(); compose.waitForIdle()
         compose.onAllNodesWithText("✕")[0].performClick(); compose.waitForIdle()
         retour()

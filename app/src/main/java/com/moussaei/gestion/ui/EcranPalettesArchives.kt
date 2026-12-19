@@ -58,7 +58,6 @@ fun BoutonsEnseigne(data: AppData, repo: Repository, enseigne: String, onAgences
 
 @Composable
 fun EcranPalettes(data: AppData, repo: Repository, recherche: String) {
-    val confirmation = rememberConfirmation()
     var formulaire by rememberSaveable { mutableStateOf<String?>(null) }
     var agencesDe by rememberSaveable { mutableStateOf<String?>(null) }
     var recup by rememberSaveable { mutableStateOf<String?>(null) } // enseigne pré-choisie ("" = aucune)
@@ -78,8 +77,28 @@ fun EcranPalettes(data: AppData, repo: Repository, recherche: String) {
     val aRendre = Gestion.aRendreParEnseigne(data)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Palettes à rendre
-        item {
+        item { BoutonPlein("➕ Ajouter une palette") { formulaire = "" } }
+        if (data.palettes.isEmpty()) item { Vide("Aucune palette enregistrée") }
+        else if (groupes.isEmpty()) item { Vide("Aucune palette trouvée pour « $recherche »") }
+        items(groupes, key = { "p:" + Gestion.normaliser(it.first) }) { (e, pals) ->
+            // Une liste qui ne bouge pas : toucher l'enseigne = ses agences, toucher une palette = corriger.
+            Carte {
+                Row(Modifier.fillMaxWidth().then(if (e.isNotBlank()) Modifier.clickable { agencesDe = e } else Modifier), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { TitreCarte("🏬 " + e.ifBlank { "Sans enseigne" }) }
+                    if (e.isNotBlank()) Text("📍 ›", color = Couleurs.Gris)
+                }
+                pals.sortedWith { a, b -> Gestion.compareNoms(a.nom, b.nom) }.forEach { p ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { formulaire = p.id }.padding(vertical = 6.dp)) {
+                        Text("🪵 " + p.nom, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        if (p.note.isNotBlank()) Text(p.note, fontSize = 12.sp, color = Couleurs.Gris)
+                    }
+                }
+            }
+        }
+        // Palettes à rendre : tout en bas, et réduit à un bouton quand il n'y en a pas.
+        val enCours = aRendre.isNotEmpty() || data.aRendre.any { it.dateRendue == Gestion.dateFr(LocalDate.now()) }
+        if (!enCours) item { BoutonContour("↩ J'ai récupéré des palettes à rendre") { recup = "" } }
+        else item {
             Carte(lisere = Couleurs.Orange) {
                 val total = Gestion.nbARendre(data)
                 TitreCarte("↩ Palettes à rendre" + if (total > 0) " · $total" else "")
@@ -119,59 +138,22 @@ fun EcranPalettes(data: AppData, repo: Repository, recherche: String) {
                 }
             }
         }
-
-        item { BoutonPlein("➕ Ajouter un type de palette") { formulaire = "" } }
-        if (data.palettes.isEmpty()) item { Vide("Aucune palette enregistrée") }
-        else if (groupes.isEmpty()) item { Vide("Aucune palette trouvée pour « $recherche »") }
-        items(groupes, key = { "p:" + Gestion.normaliser(it.first) }) { (e, pals) ->
-            Carte {
-                TitreCarte("🏬 " + e.ifBlank { "Sans enseigne" })
-                if (e.isNotBlank()) {
-                    val n = Gestion.agencesDe(data, e).size
-                    if (n > 1) Ligne("$n agences")
-                    else Gestion.agencesDe(data, e).firstOrNull()?.let { LienAdresse(it.adresse) }
-                }
-                Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pals.sortedWith { a, b -> Gestion.compareNoms(a.nom, b.nom) }.forEach { p ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { formulaire = p.id }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("🪵 " + p.nom, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                if (p.note.isNotBlank()) Text(p.note, fontSize = 12.sp, color = Couleurs.Gris)
-                            }
-                            BoutonPoubelle { confirmation.demander("Supprimer cette palette ?") { repo.update { Gestion.supprimerPalette(it, p.id) } } }
-                        }
-                    }
-                }
-                if (e.isNotBlank()) {
-                    BoutonsEnseigne(data, repo, e, onAgences = { agencesDe = e }, modifier = Modifier.padding(top = 4.dp))
-                    BoutonContour("↩ J'ai récupéré des palettes $e", Modifier.fillMaxWidth()) { recup = e }
-                }
-            }
-        }
     }
 
     formulaire?.let { id -> FormulairePalette(data, repo, data.palettes.firstOrNull { it.id == id }) { formulaire = null } }
     agencesDe?.let { e -> AgencesDialog(data, repo, e) { agencesDe = null } }
     recup?.let { e -> FormulaireRecup(data, repo, e) { recup = null } }
-    ConfirmationHost(confirmation)
 }
 
 @Composable
 private fun FormulairePalette(data: AppData, repo: Repository, existante: Palette?, onFermer: () -> Unit) {
     val ctx = LocalContext.current
+    val confirmation = rememberConfirmation()
     var nom by rememberSaveable { mutableStateOf(existante?.nom ?: "") }
     var enseigne by rememberSaveable { mutableStateOf(existante?.let { Gestion.enseigneDePalette(data, it) } ?: "") }
     var note by rememberSaveable { mutableStateOf(existante?.note ?: "") }
     var choix by rememberSaveable { mutableStateOf(false) }
-    FenetrePleine(if (existante == null) "🪵 Nouveau type de palette" else "🪵 Modifier la palette", onFermer) {
+    FenetrePleine(if (existante == null) "🪵 Nouvelle palette" else "🪵 Modifier la palette", onFermer) {
         Champ("Nom de la palette *", nom, { nom = it }, "ex: fabemi, SLM, palette verte…")
         ChampChoix("Enseigne / fournisseur *", enseigne.ifBlank { "-- Choisir --" }) { choix = true }
         Ligne("La palette vaut pour toutes les agences de l'enseigne.")
@@ -186,7 +168,11 @@ private fun FormulairePalette(data: AppData, repo: Repository, existante: Palett
                 }
             }
         }
+        if (existante != null) BoutonContour("🗑️ Supprimer cette palette") {
+            confirmation.demander("Supprimer « ${existante.nom} » ?") { repo.update { Gestion.supprimerPalette(it, existante.id) }; onFermer() }
+        }
     }
+    ConfirmationHost(confirmation)
     if (choix) ChoixEnseigne(data, { enseigne = it; choix = false }) { choix = false }
 }
 
