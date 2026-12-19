@@ -92,14 +92,14 @@ object Csv {
         d.produits.forEach { p -> l += row(p.id, p.nom, p.fournisseurId, p.photo, p.note, p.alias.joinToString("|")) }
         l += ""
         l += "## TRAJETS_ENREGISTRES"
-        l += "id,date,heure,nom,depart,arrivee,distance,duree,troncons,geometrie"
+        l += "id,date,heure,nom,depart,arrivee,distance,duree,troncons,geometrie,source,heureFin"
         d.trajetsEnregistres.forEach { t ->
-            l += row(t.id, t.date, t.heure, t.nom, t.depart, t.arrivee, t.distanceM.toString(), t.dureeS.toString(), t.troncons.joinToString("|"), t.geometrie)
+            l += row(t.id, t.date, t.heure, t.nom, t.depart, t.arrivee, t.distanceM.toString(), t.dureeS.toString(), t.troncons.joinToString("|"), t.geometrie, t.source, t.heureFin)
         }
         l += ""
         l += "## TRAJETS_ARRETS"
-        l += "trajet,id,type,ref,nom,adresse"
-        d.trajetsEnregistres.forEach { t -> t.arrets.forEach { a -> l += row(t.id, a.id, a.type, a.ref, a.nom, a.adresse) } }
+        l += "trajet,id,type,ref,nom,adresse,debut,fin"
+        d.trajetsEnregistres.forEach { t -> t.arrets.forEach { a -> l += row(t.id, a.id, a.type, a.ref, a.nom, a.adresse, a.debut, a.fin) } }
         l += ""
         l += "## GEOCODES"
         l += "adresse,lat,lon"
@@ -213,9 +213,10 @@ object Csv {
                     id = c(0), date = c(1), heure = c(2), nom = c(3), depart = c(4), arrivee = c(5),
                     distanceM = c(6).toIntOrNull() ?: 0, dureeS = c(7).toIntOrNull() ?: 0,
                     troncons = c(8).split('|').mapNotNull { it.trim().toIntOrNull() }, geometrie = c(9),
+                    source = c(10), heureFin = c(11),
                 )
                 "TRAJETS_ARRETS" -> if (r.size >= 6 && c(0).isNotEmpty()) arretsEnr.getOrPut(c(0)) { ArrayList() } +=
-                    ArretTrajet(id = c(1), type = c(2), ref = c(3), nom = c(4), adresse = c(5))
+                    ArretTrajet(id = c(1), type = c(2), ref = c(3), nom = c(4), adresse = c(5), debut = c(6), fin = c(7))
                 "GEOCODES" -> if (r.size >= 3 && c(0).isNotEmpty()) {
                     val la = c(1).toDoubleOrNull(); val lo = c(2).toDoubleOrNull()
                     if (la != null && lo != null) geocodes[c(0)] = Coord(la, lo)

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moussaei.gestion.core.ARRET_CHANTIER
+import com.moussaei.gestion.core.ARRET_DEPOT
 import com.moussaei.gestion.core.ARRET_FOURNISSEUR
 import com.moussaei.gestion.core.ARRET_LIBRE
 import com.moussaei.gestion.core.AppData
@@ -62,9 +63,16 @@ fun heureMaintenant(): String = LocalTime.now().let { "%02d:%02d".format(it.hour
 private fun dateLisible(t: TrajetEnregistre): String =
     try { Heures.titreJour(LocalDate.parse(t.date)) } catch (e: Exception) { t.date }
 
+/** 📍 = trajet réel (Google Maps), 🗺️ = trajet préparé. */
+private fun icone(t: TrajetEnregistre): String = if (t.deMaps) "📍 " else "🗺️ "
+
+private fun horaires(t: TrajetEnregistre): String =
+    if (t.heure.isBlank()) "" else " · " + t.heure + if (t.heureFin.isNotBlank()) " à " + t.heureFin else ""
+
 /** "12 arrêts · 84 km · 2h10 de route PL" */
 fun resumeTrajet(t: TrajetEnregistre): String {
-    val n = t.arrets.size.toString() + " arrêt" + (if (t.arrets.size > 1) "s" else "")
+    val nb = t.arrets.count { it.type != ARRET_DEPOT }
+    val n = "$nb arrêt" + (if (nb > 1) "s" else "")
     return if (t.calcule) n + " · " + Trajets.km(t.distanceM) + " · 🚛 " + Heures.formatMinutes(t.dureeS / 60)
     else "$n · temps de route pas encore calculé"
 }
@@ -105,25 +113,30 @@ fun DialogueEnregistrerTrajet(data: AppData, repo: Repository, onFermer: () -> U
 @Composable
 private fun LigneTrajet(t: TrajetEnregistre, avecDate: Boolean, onClick: () -> Unit) {
     Carte(lisere = if (t.calcule) Couleurs.Vert else Couleurs.Gris, onClick = onClick) {
-        Text("🗺️ " + t.nom, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        if (avecDate) Text(dateLisible(t) + (if (t.heure.isNotBlank()) " · " + t.heure else ""), fontSize = 12.sp, color = Couleurs.Gris)
+        Text(icone(t) + t.nom, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        if (avecDate) Text(dateLisible(t) + horaires(t), fontSize = 12.sp, color = Couleurs.Gris)
         Text(resumeTrajet(t), fontSize = 13.sp)
         val apercu = t.arrets.take(4).joinToString(" → ") { it.nom } + if (t.arrets.size > 4) " → …" else ""
         if (apercu.isNotBlank()) Text(apercu, fontSize = 12.sp, color = Couleurs.Gris)
     }
 }
 
+/** Au-delà, la liste deviendrait lente à ouvrir. */
+private const val MAX_AFFICHES = 60
+
 /** Historique de tous les itinéraires enregistrés. */
 @Composable
 fun MesTrajets(data: AppData, repo: Repository, onFermer: () -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
+    var importMaps by rememberSaveable { mutableStateOf(false) }
     FenetrePleine("📚 Mes trajets (${data.trajetsEnregistres.size})", onFermer) {
         OutlinedTextField(
             value = q, onValueChange = { q = it },
             placeholder = { Text("🔍 Nom, arrêt, date (2026-11)…") },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
+        BoutonPetit("📍 Importer l'historique Google Maps", Couleurs.Indigo, Modifier.fillMaxWidth()) { importMaps = true }
         val liste = Trajets.historique(data, q)
         if (liste.isEmpty()) {
             Vide(
@@ -132,7 +145,7 @@ fun MesTrajets(data: AppData, repo: Repository, onFermer: () -> Unit) {
             )
         }
         var mois = ""
-        liste.forEach { t ->
+        liste.take(MAX_AFFICHES).forEach { t ->
             val m = t.date.take(7)
             if (m != mois) {
                 mois = m
@@ -141,13 +154,20 @@ fun MesTrajets(data: AppData, repo: Repository, onFermer: () -> Unit) {
             }
             LigneTrajet(t, true) { fiche = t.id }
         }
+        if (liste.size > MAX_AFFICHES) Ligne("${liste.size - MAX_AFFICHES} trajets plus anciens : cherche une date (2026-11) ou un nom pour les voir.")
     }
+    if (importMaps) ImportHistoriqueMaps(data, repo) { importMaps = false }
     fiche?.let { FicheTrajet(data, repo, it, onFermer = { fiche = null }, onRefait = { fiche = null; onFermer() }) }
 }
 
-private data class Etape(val libelle: String, val titre: String, val adresse: String, val couleur: Color)
+private data class Etape(val libelle: String, val titre: String, val adresse: String, val couleur: Color, val heures: String = "")
 
 private fun etapes(data: AppData, t: TrajetEnregistre): List<Etape> {
+    // Trajet réel : le dépôt fait déjà partie des arrêts, avec ses heures.
+    if (t.deMaps) return t.arrets.mapIndexed { i, a ->
+        val couleur = when (a.type) { ARRET_DEPOT -> Couleurs.Vert; ARRET_CHANTIER -> Couleurs.Orange; ARRET_FOURNISSEUR -> Couleurs.Bleu; else -> Couleurs.Gris }
+        Etape((i + 1).toString(), a.nom, a.adresse, couleur, if (a.debut.isNotBlank()) a.debut + " à " + a.fin else "")
+    }
     val l = ArrayList<Etape>()
     val dep = Trajets.departCalcul(data, t)
     if (dep.isNotBlank() && (t.depart.isNotBlank() || data.reglages.depot.isNotBlank())) {
@@ -188,11 +208,11 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
         }
     }
     LaunchedEffect(id) {
-        if (!autoFait && !t.calcule && aCle) { autoFait = true; calculer() }
+        if (!autoFait && !t.calcule && !t.deMaps && aCle) { autoFait = true; calculer() }
     }
 
-    FenetrePleine("🗺️ " + t.nom, onFermer) {
-        Text(dateLisible(t) + (if (t.heure.isNotBlank()) " · " + t.heure else ""), color = Couleurs.Gris, fontSize = 13.sp)
+    FenetrePleine(icone(t) + t.nom, onFermer) {
+        Text(dateLisible(t) + horaires(t), color = Couleurs.Gris, fontSize = 13.sp)
 
         // Carte
         val liste = etapes(data, t)
@@ -206,7 +226,7 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
 
         // Temps de route
         Carte(lisere = if (t.calcule) Couleurs.Vert else Couleurs.Orange) {
-            Text("🚛 Temps de route poids lourd", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(if (t.deMaps) "🚛 Temps de route réel" else "🚛 Temps de route poids lourd", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             when {
                 enCours -> Ligne("⏳ Calcul en cours…")
                 t.calcule -> {
@@ -214,12 +234,15 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
                         Text(Heures.formatMinutes(t.dureeS / 60), fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.weight(1f))
                         Text(Trajets.km(t.distanceM), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Couleurs.Gris)
                     }
-                    Ligne("Sans bouchons, ni temps aux arrêts. " + CalculPL.CAMION + ".")
+                    Ligne(
+                        if (t.deMaps) "Mesuré par Google Maps, bouchons compris, sans le temps aux arrêts. Ce n'est pas ton relevé chrono."
+                        else "Sans bouchons, ni temps aux arrêts. " + CalculPL.CAMION + ".",
+                    )
                 }
                 else -> Ligne("Pas encore calculé.")
             }
             if (erreur.isNotBlank()) Ligne("❌ $erreur", Couleurs.RougeFonce)
-            if (aCle && !enCours) BoutonPetit(if (t.calcule) "↻ Recalculer" else "🚛 Calculer le temps de route", Couleurs.Indigo) { calculer() }
+            if (aCle && !enCours && !t.deMaps) BoutonPetit(if (t.calcule) "↻ Recalculer" else "🚛 Calculer le temps de route", Couleurs.Indigo) { calculer() }
         }
 
         // Étapes
@@ -234,11 +257,12 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
                     }
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(e.titre, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        if (e.heures.isNotBlank()) Text(e.heures, fontSize = 13.sp)
                         if (e.adresse != e.titre) Text(e.adresse, fontSize = 12.sp, color = Couleurs.Gris)
                     }
                 }
             }
-            if (t.depart.isBlank()) Ligne("Départ « ma position » : le calcul part du dépôt.")
+            if (t.depart.isBlank() && !t.deMaps) Ligne("Départ « ma position » : le calcul part du dépôt.")
         }
 
         // Actions
@@ -267,7 +291,7 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
                         choisirDate(ctx, LocalDate.parse(t.date)) { d -> repo.update { Trajets.changerJour(it, id, d) }; Actions.toast(ctx, "✅ Déplacé au " + Heures.titreJour(d).lowercase()) }
                     }
                 }
-                BoutonPetit("🏁 Départ et arrivée", Couleurs.Indigo, Modifier.fillMaxWidth()) { departArrivee = true }
+                if (!t.deMaps) BoutonPetit("🏁 Départ et arrivée", Couleurs.Indigo, Modifier.fillMaxWidth()) { departArrivee = true }
                 Text("Arrêts", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                 t.arrets.forEachIndexed { i, a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -281,7 +305,7 @@ fun FicheTrajet(data: AppData, repo: Repository, id: String, onFermer: () -> Uni
                     BoutonPetit("➕ Chantier / fournisseur", Couleurs.Indigo, Modifier.weight(1f)) { ajout = true }
                     BoutonPetit("✏️ Adresse", Couleurs.Indigo, Modifier.weight(1f)) { ajoutLibre = true }
                 }
-                Ligne("Après une modification, touche « Calculer » pour mettre à jour le temps de route.")
+                if (!t.deMaps) Ligne("Après une modification, touche « Calculer » pour mettre à jour le temps de route.")
             }
         }
 
@@ -378,6 +402,7 @@ fun CarteConduiteJour(data: AppData, date: LocalDate, onTrajet: (String) -> Unit
         Ligne(
             when {
                 saisie >= 0 -> "Relevé chrono" + if (estimee > 0) " (estimation trajets : " + Heures.formatMinutes(estimee) + ")" else ""
+                Trajets.reelDuJour(data, date) != null -> "Estimée d'après ton historique Google Maps. Corrige avec ton relevé chrono."
                 estimee > 0 -> "Estimée d'après les trajets du jour, sans bouchons. Corrige avec ton relevé chrono."
                 else -> "Aucun trajet calculé ce jour."
             },
@@ -403,7 +428,7 @@ fun CarteConduiteJour(data: AppData, date: LocalDate, onTrajet: (String) -> Unit
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable { onTrajet(t.id) }.padding(10.dp),
                 ) {
-                    Text("🗺️ " + t.nom + (if (t.heure.isNotBlank()) " · " + t.heure else ""), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(icone(t) + t.nom + horaires(t), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text(resumeTrajet(t), fontSize = 12.sp, color = Couleurs.Gris)
                 }
             }

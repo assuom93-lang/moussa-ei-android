@@ -361,7 +361,7 @@ private fun EditionHeure(date: LocalDate, h: Heure?, estimee: Int, repo: Reposit
             when {
                 conduite >= 0 && estimee > 0 -> "Relevé saisi. Estimation des trajets : " + Heures.formatMinutes(estimee) + "."
                 conduite >= 0 -> "Relevé saisi."
-                estimee > 0 -> "Estimation d'après les trajets du jour (sans bouchons). Mets ton relevé chrono pour corriger."
+                estimee > 0 -> "Estimation d'après les trajets du jour. Mets ton relevé chrono pour corriger."
                 else -> "Aucun trajet calculé ce jour : saisis ton relevé chrono."
             },
         )

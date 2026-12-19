@@ -12,6 +12,8 @@ Lien direct vers la dernière version : `releases/latest/download/moussa-EI.apk`
 - Copie automatique de chaque jour (7 derniers jours) dans `files/sauvegardes`.
 - Sauvegarde automatique Android vers le compte Google (Drive).
 - Import du backup de l'ancienne appli : Réglages → Importer (fichier ou texte collé).
+- Historique Google Maps : Trajet → Mes trajets → Importer (fichier `Timeline.json` exporté par Android).
+  Ce fichier contient tous les déplacements : ne jamais l'ajouter au dépôt.
 
 ## Structure
 - `core/` : modèle, format CSV, règles de gestion et heures (Kotlin pur, testé).

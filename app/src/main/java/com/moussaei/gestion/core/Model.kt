@@ -137,6 +137,9 @@ data class ArretTrajet(
     val ref: String = "",
     val nom: String,
     val adresse: String,
+    /** Arrivée et départ réels HH:mm (historique Google Maps) ; vides pour un trajet préparé. */
+    val debut: String = "",
+    val fin: String = "",
 )
 
 data class AppData(

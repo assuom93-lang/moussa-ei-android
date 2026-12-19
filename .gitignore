@@ -8,3 +8,5 @@ local.properties
 signing/
 *.jks
 *.keystore
+# Historique Google Maps (données personnelles)
+Timeline*.json

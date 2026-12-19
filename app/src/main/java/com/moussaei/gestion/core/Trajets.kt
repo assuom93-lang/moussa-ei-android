@@ -24,9 +24,16 @@ data class TrajetEnregistre(
     val geometrie: String = "",
     /** Durée de chaque tronçon, en secondes. */
     val troncons: List<Int> = emptyList(),
+    /** "" = trajet préparé dans l'appli ; [SOURCE_MAPS] = trajet réel (temps et km mesurés). */
+    val source: String = "",
+    /** Heure de fin de la journée HH:mm (trajet réel seulement). */
+    val heureFin: String = "",
 ) {
     val calcule: Boolean get() = dureeS > 0
+    val deMaps: Boolean get() = source == SOURCE_MAPS
 }
+
+const val SOURCE_MAPS = "maps"
 
 data class Coord(val lat: Double, val lon: Double)
 
@@ -38,7 +45,7 @@ object Trajets {
         depart.trim().lowercase() + "|" + arrets.joinToString("|") { it.type + ":" + it.ref + ":" + Gestion.normaliser(it.adresse) }
 
     fun nomParDefaut(d: AppData, date: LocalDate): String {
-        val n = d.trajetsEnregistres.count { it.date == date.toString() } + 1
+        val n = d.trajetsEnregistres.count { !it.deMaps && it.date == date.toString() } + 1
         return "Tournée du " + Heures.titreJour(date).lowercase() + if (n > 1) " ($n)" else ""
     }
 
@@ -51,7 +58,7 @@ object Trajets {
         val arrets = Gestion.trajetAJour(d)
         if (arrets.isEmpty()) return d to ""
         val sig = signature(arrets, d.trajetDepart)
-        val existant = d.trajetsEnregistres.firstOrNull { it.date == date.toString() && signature(it.arrets, it.depart) == sig }
+        val existant = d.trajetsEnregistres.firstOrNull { !it.deMaps && it.date == date.toString() && signature(it.arrets, it.depart) == sig }
         if (existant != null) {
             val maj = existant.copy(
                 nom = nom.ifBlank { existant.nom },
@@ -80,9 +87,9 @@ object Trajets {
 
     fun changerJour(d: AppData, id: String, date: LocalDate): AppData = remplacer(d, id) { it.copy(date = date.toString()) }
 
-    /** Modifier les arrêts efface le calcul (il faut le refaire). */
+    /** Modifier les arrêts efface le calcul (il faut le refaire), sauf pour un trajet réel : ses km et son temps sont mesurés. */
     fun changerArrets(d: AppData, id: String, arrets: List<ArretTrajet>): AppData =
-        remplacer(d, id) { it.copy(arrets = arrets, distanceM = 0, dureeS = 0, geometrie = "", troncons = emptyList()) }
+        remplacer(d, id) { if (it.deMaps) it.copy(arrets = arrets, troncons = emptyList()) else it.copy(arrets = arrets, distanceM = 0, dureeS = 0, geometrie = "", troncons = emptyList()) }
 
     fun retirerArret(d: AppData, id: String, arretId: String): AppData =
         parId(d, id)?.let { t -> changerArrets(d, id, t.arrets.filterNot { it.id == arretId }) } ?: d
@@ -111,7 +118,9 @@ object Trajets {
     /** Recharge un trajet enregistré comme trajet en cours (pour le refaire). */
     fun refaire(d: AppData, id: String): AppData {
         val t = parId(d, id) ?: return d
-        return d.copy(trajet = t.arrets.map { it.copy(id = Gestion.newId()) }, trajetDepart = t.depart)
+        // Trajet réel : le dépôt est déjà ajouté par les réglages, et les heures passées ne servent plus.
+        val arrets = if (t.deMaps) t.arrets.filter { it.type != ARRET_DEPOT } else t.arrets
+        return d.copy(trajet = arrets.map { it.copy(id = Gestion.newId(), debut = "", fin = "") }, trajetDepart = t.depart)
     }
 
     fun enregistrerCalcul(d: AppData, id: String, distanceM: Int, dureeS: Int, geometrie: String, troncons: List<Int>): AppData =
@@ -151,11 +160,12 @@ object Trajets {
         if (t.depart.isNotBlank()) sb.append("Départ : ").append(t.depart).append("\n")
         t.arrets.forEachIndexed { i, a ->
             sb.append(i + 1).append(". ").append(a.nom)
+            if (a.debut.isNotBlank()) sb.append(" (").append(a.debut).append(" à ").append(a.fin).append(")")
             if (a.adresse != a.nom) sb.append(" — ").append(a.adresse)
             sb.append("\n")
         }
         if (t.arrivee.isNotBlank()) sb.append("Arrivée : ").append(t.arrivee).append("\n")
-        if (t.calcule) sb.append("\n🚛 ").append(km(t.distanceM)).append(" · ").append(Heures.formatMinutes(t.dureeS / 60)).append(" de route (poids lourd, sans bouchons)\n")
+        if (t.calcule) sb.append("\n🚛 ").append(km(t.distanceM)).append(" · ").append(Heures.formatMinutes(t.dureeS / 60)).append(if (t.deMaps) " de route (réel, Google Maps)\n" else " de route (poids lourd, sans bouchons)\n")
         val liens = Gestion.liensGoogleMaps(t.arrets, t.depart, t.arrivee)
         if (liens.isNotEmpty()) {
             sb.append("\nGoogle Maps :\n")
@@ -221,8 +231,12 @@ object Trajets {
 
     // ---------- Temps de conduite ----------
 
-    /** Conduite estimée du jour (somme des trajets calculés), en minutes. */
-    fun conduiteEstimee(d: AppData, date: LocalDate): Int = duJour(d, date).sumOf { it.dureeS } / 60
+    /** Trajet réel importé de Google Maps pour ce jour, s'il existe. */
+    fun reelDuJour(d: AppData, date: LocalDate): TrajetEnregistre? = duJour(d, date).firstOrNull { it.deMaps && it.calcule }
+
+    /** Conduite estimée du jour, en minutes : le trajet réel s'il existe, sinon la somme des trajets calculés. */
+    fun conduiteEstimee(d: AppData, date: LocalDate): Int =
+        (reelDuJour(d, date)?.dureeS ?: duJour(d, date).sumOf { it.dureeS }) / 60
 
     /** Conduite retenue : le relevé saisi s'il existe, sinon l'estimation. */
     fun conduite(d: AppData, date: LocalDate): Int {

@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 
 /** Ouvertures vers les autres applis du téléphone (Maps, téléphone, partage). */
@@ -25,6 +26,10 @@ object Actions {
 
     fun ouvrirUrl(ctx: Context, url: String) {
         if (!lancer(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)))) toast(ctx, "Aucune appli pour ouvrir ce lien")
+    }
+
+    fun reglagesLocalisation(ctx: Context) {
+        if (!lancer(ctx, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))) toast(ctx, "Ouvre les Paramètres du téléphone, puis Localisation")
     }
 
     /** Adresse dans Google Maps (appli si installée, sinon navigateur). */
